@@ -4,7 +4,7 @@ on:
   schedule:
     # 按 UTC 计时：
     # 周一至周五 UTC 01:15 = 北京时间 09:15
-    - cron: "15 1 * * 1-5"
+    - cron: "0 3 * * 1-5"
 
   # 允许在网页上手动运行
   workflow_dispatch:
