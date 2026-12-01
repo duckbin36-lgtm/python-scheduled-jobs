@@ -1,5 +1,5 @@
 {
-  "next_id": 7,
+  "next_id": 8,
   "accounts": [
     {
       "id": "a3",
@@ -27,6 +27,15 @@
       "price": 23.88,
       "amount": 5000.0,
       "date": "2026-11-19",
+      "note": ""
+    },
+    {
+      "id": "p7",
+      "account": "a3",
+      "code": "513020",
+      "price": 0.738,
+      "amount": 5000.0,
+      "date": "2026-12-01",
       "note": ""
     }
   ],
