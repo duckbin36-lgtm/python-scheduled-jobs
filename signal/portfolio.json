@@ -1,6 +1,11 @@
 {
-  "next_id": 3,
-  "accounts": [],
+  "next_id": 4,
+  "accounts": [
+    {
+      "id": "a3",
+      "name": "账户H"
+    }
+  ],
   "positions": [],
   "closed": []
 }
