@@ -34,9 +34,29 @@
   button.danger{color:var(--err);border-color:#fecaca}
   button:disabled{opacity:.5;cursor:not-allowed}
   .card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:14px;overflow:hidden;}
-  .card-head{display:flex;gap:8px;align-items:center;padding:11px 13px;border-bottom:1px solid var(--line);}
+  .card-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:11px 13px;border-bottom:1px solid var(--line);}
   .card-head h2{margin:0;font-size:15px;}
+  .card-head h2 .count{font-size:12px;color:var(--muted);font-weight:400;margin-left:4px;}
   .card-head .muted{margin-right:auto}
+  /* 持仓：账户卡片里每笔两行，手机自动换行、不横向滚动 */
+  .trade-list{padding:2px 13px;}
+  .trade{padding:11px 0;}
+  .trade + .trade{border-top:1px solid #f1f5f9;}
+  .trade-top{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;justify-content:space-between;}
+  .trade-name{font-size:14px;font-weight:600;}
+  .trade-right{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+  .trade-price{font-variant-numeric:tabular-nums;font-weight:600;font-size:14px;}
+  .trade-meta{display:flex;flex-wrap:wrap;gap:2px 0;align-items:center;margin-top:4px;font-size:12px;color:var(--ink2);}
+  .trade-meta .sep{color:var(--muted);margin:0 5px;}
+  .trade-meta .pnl{font-weight:600;}
+  .trade-ops{margin-left:auto;display:flex;gap:4px;}
+  .trade-ops button{padding:2px 7px;font-size:11px;}
+  /* 已平仓：也按账户分块 */
+  .closed-account{padding:10px 13px;border-top:1px solid #f1f5f9;}
+  .closed-account:first-child{border-top:none;}
+  .closed-head{font-size:13px;font-weight:600;margin-bottom:4px;}
+  .closed-trade{padding:8px 0;}
+  .closed-trade + .closed-trade{border-top:1px dashed #f1f5f9;}
   .empty{padding:14px;color:var(--muted);font-size:13px;margin:0}
   .muted{color:var(--muted);font-size:12px}
   .table-wrap{overflow-x:auto}
@@ -90,7 +110,7 @@
 
   <section id="closed-panel" class="card hidden">
     <div class="card-head"><h2>已平仓</h2><span class="muted" id="closed-count"></span></div>
-    <div id="closed-body" class="table-wrap"></div>
+    <div id="closed-body"></div>
   </section>
 
   <footer>
@@ -262,9 +282,11 @@ function render() {
 }
 
 function accountBlock(acc, rows) {
-  const sec = el("section", "card");
+  const sec = el("section", "card account-card");
   const head = el("div", "card-head");
-  head.appendChild(el("h2", "", acc.name || acc.id));
+  const title = el("h2", "", acc.name || acc.id);
+  title.appendChild(el("span", "count", "（" + rows.length + " 笔）"));
+  head.appendChild(title);
   head.appendChild(el("span", "muted", acc.id));
   const rename = el("button", "mini", "改名");
   rename.type = "button";
@@ -280,50 +302,49 @@ function accountBlock(acc, rows) {
     return sec;
   }
 
-  const wrap = el("div", "table-wrap");
-  const table = el("table");
-  const thead = el("thead");
-  const htr = el("tr");
-  ["品种", "买入价", "金额", "买入日期", "现价", "盈亏%", "约赚", "操作"].forEach((h) => {
-    const th = el("th", h === "盈亏%" || h === "约赚" ? "num" : "", h);
-    htr.appendChild(th);
-  });
-  thead.appendChild(htr);
-  table.appendChild(thead);
-
-  const tbody = el("tbody");
+  const list = el("div", "trade-list");
   for (const p of rows) {
     const cur = state.prices[p.code];
     const hasPrice = cur !== null && cur !== undefined && !isNaN(Number(cur));
     const pct = hasPrice ? (Number(cur) - Number(p.price)) / Number(p.price) * 100 : null;
     const gain = pct === null ? null : Number(p.amount) * pct / 100;
 
-    const tr = el("tr");
-    tr.appendChild(el("td", "", targetName(p.code) + " (" + p.code + ")"));
-    tr.appendChild(el("td", "num", fmtNum(p.price, 4)));
-    tr.appendChild(el("td", "num", fmtMoney(p.amount)));
-    tr.appendChild(el("td", "", p.date || "—"));
-    tr.appendChild(el("td", "num", hasPrice ? fmtNum(cur, 4) : "—"));
-    tr.appendChild(el("td", "num " + pnlClass(pct), fmtPct(pct)));
-    tr.appendChild(el("td", "num " + pnlClass(pct), fmtMoney(gain)));
+    const block = el("article", "trade");
+    const top = el("div", "trade-top");
+    top.appendChild(el("div", "trade-name", targetName(p.code) + " (" + p.code + ")"));
+    const right = el("div", "trade-right");
+    right.appendChild(el("span", "trade-price", hasPrice ? fmtNum(cur, 4) : "—"));
+    const sell = el("button", "mini", "卖出");
+    sell.type = "button";
+    sell.addEventListener("click", () => closePosition(p, hasPrice ? Number(cur) : null));
+    right.appendChild(sell);
+    top.appendChild(right);
 
-    const ops = el("td");
-    const close = el("button", "mini", "平仓");
-    close.type = "button";
-    close.addEventListener("click", () => closePosition(p, hasPrice ? Number(cur) : null));
+    const meta = el("div", "trade-meta");
+    meta.appendChild(el("span", "", "买入 " + fmtNum(p.price, 4)));
+    meta.appendChild(el("span", "sep", "·"));
+    meta.appendChild(el("span", "pnl " + pnlClass(pct), "盈亏 " + fmtPct(pct)));
+    meta.appendChild(el("span", "sep", "·"));
+    meta.appendChild(el("span", "", "金额 " + fmtMoney(p.amount)));
+    meta.appendChild(el("span", "sep", "·"));
+    meta.appendChild(el("span", "pnl " + pnlClass(pct), "约赚 " + fmtMoney(gain)));
+    meta.appendChild(el("span", "sep", "·"));
+    meta.appendChild(el("span", "", p.date || "—"));
+
+    const ops = el("span", "trade-ops");
     const edit = el("button", "mini", "改");
     edit.type = "button";
     edit.addEventListener("click", () => editPosition(p));
     const del = el("button", "mini danger", "删");
     del.type = "button";
     del.addEventListener("click", () => deletePosition(p));
-    ops.append(close, edit, del);
-    tr.appendChild(ops);
-    tbody.appendChild(tr);
+    ops.append(edit, del);
+    meta.appendChild(ops);
+
+    block.append(top, meta);
+    list.appendChild(block);
   }
-  table.appendChild(tbody);
-  wrap.appendChild(table);
-  sec.appendChild(wrap);
+  sec.appendChild(list);
   return sec;
 }
 
@@ -336,29 +357,36 @@ function renderClosed() {
     box.appendChild(el("p", "empty", "暂无已平仓记录。"));
     return;
   }
-  const table = el("table");
-  const thead = el("thead");
-  const htr = el("tr");
-  ["品种", "买入价", "买入日期", "卖出价", "卖出日期", "盈亏%", "约赚", "账户"].forEach((h) => {
-    htr.appendChild(el("th", h === "盈亏%" || h === "约赚" ? "num" : "", h));
-  });
-  thead.appendChild(htr);
-  table.appendChild(thead);
-  const tbody = el("tbody");
+  const groups = new Map();
   for (const p of rows) {
-    const tr = el("tr");
-    tr.appendChild(el("td", "", targetName(p.code) + " (" + p.code + ")"));
-    tr.appendChild(el("td", "num", fmtNum(p.price, 4)));
-    tr.appendChild(el("td", "", p.date || "—"));
-    tr.appendChild(el("td", "num", fmtNum(p.sell_price, 4)));
-    tr.appendChild(el("td", "", p.sell_date || "—"));
-    tr.appendChild(el("td", "num " + pnlClass(p.pnl_pct), fmtPct(p.pnl_pct)));
-    tr.appendChild(el("td", "num " + pnlClass(p.pnl_pct), fmtMoney(p.pnl_amount)));
-    tr.appendChild(el("td", "", accountName(p.account)));
-    tbody.appendChild(tr);
+    const key = p.account || "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(p);
   }
-  table.appendChild(tbody);
-  box.appendChild(table);
+  for (const [aid, items] of groups) {
+    const sec = el("section", "closed-account");
+    sec.appendChild(el("div", "closed-head",
+      accountName(aid) + "（" + items.length + " 笔）"));
+    for (const p of items) {
+      const block = el("article", "closed-trade");
+      const top = el("div", "trade-top");
+      top.appendChild(el("div", "trade-name", targetName(p.code) + " (" + p.code + ")"));
+      top.appendChild(el("span", "trade-price", "卖价 " + fmtNum(p.sell_price, 4)));
+      const meta = el("div", "trade-meta");
+      meta.appendChild(el("span", "", "买入 " + fmtNum(p.price, 4)));
+      meta.appendChild(el("span", "sep", "·"));
+      meta.appendChild(el("span", "", "卖出 " + fmtNum(p.sell_price, 4)));
+      meta.appendChild(el("span", "sep", "·"));
+      meta.appendChild(el("span", "pnl " + pnlClass(p.pnl_pct), "盈亏 " + fmtPct(p.pnl_pct)));
+      meta.appendChild(el("span", "sep", "·"));
+      meta.appendChild(el("span", "pnl " + pnlClass(p.pnl_pct), "约赚 " + fmtMoney(p.pnl_amount)));
+      meta.appendChild(el("span", "sep", "·"));
+      meta.appendChild(el("span", "", (p.date || "—") + " → " + (p.sell_date || "—")));
+      block.append(top, meta);
+      sec.appendChild(block);
+    }
+    box.appendChild(sec);
+  }
 }
 
 // ---------------------------------------------------------------------------
