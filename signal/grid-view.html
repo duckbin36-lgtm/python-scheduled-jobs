@@ -89,13 +89,11 @@
     <h1>网格监控 · 只读</h1>
     <div class="meta">
       <span id="snap-time">快照：读取中…</span>
-      <span id="live-time"></span>
     </div>
   </header>
 
   <section class="bar">
     <button id="btn-closed" type="button">已平仓</button>
-    <button id="btn-refresh" type="button">刷新行情</button>
     <span class="ro-tag">只读视图</span>
   </section>
 
@@ -108,7 +106,7 @@
   </section>
 
   <footer>
-    盈亏% =（现价 − 买入价）/ 买入价。默认显示每日 14:00 快照价，点「刷新行情」用现场价，不写仓库、不发邮件。
+    盈亏% =（现价 − 买入价）/ 买入价。数据每日 14:00 更新，页面打开时读取一次，不做自动请求。
     <div class="ro-note">只读视图 · 数据更新时间以页面顶部为准</div>
   </footer>
 </main>
@@ -125,7 +123,6 @@ const state = {
   targets: [],
   prices: {},
   snapshotAt: null,
-  liveAt: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -207,7 +204,6 @@ async function apiGet(path) {
 function render() {
   const snapAt = state.snapshotAt ? fmtTime(state.snapshotAt) : "暂无快照";
   $("snap-time").textContent = "快照：" + snapAt;
-  $("live-time").textContent = state.liveAt ? "行情：" + fmtTime(state.liveAt) + "（刷新）" : "";
 
   const grid = $("grid");
   grid.textContent = "";
@@ -324,22 +320,6 @@ function renderClosed() {
   }
 }
 
-async function refreshPrices() {
-  const btn = $("btn-refresh");
-  btn.disabled = true;
-  try {
-    const data = await apiGet("/refresh");
-    state.prices = data.prices || {};
-    state.liveAt = data.at || new Date().toISOString();
-    render();
-    toast("行情已刷新" + (data.cached ? "（60 秒内缓存）" : ""), "ok");
-  } catch (e) {
-    toast("刷新失败：" + e.message, "err");
-  } finally {
-    btn.disabled = false;
-  }
-}
-
 async function loadAll() {
   const base = apiBase();
   if (!base) {
@@ -364,14 +344,12 @@ async function loadAll() {
     state.prices = {};
   }
   state.targets = (results[2] && results[2].targets) || [];
-  state.liveAt = null;
   render();
 }
 
 $("btn-closed").addEventListener("click", () => {
   $("closed-panel").classList.toggle("hidden");
 });
-$("btn-refresh").addEventListener("click", refreshPrices);
 
 (function init() {
   loadAll().catch((e) => toast("加载失败：" + e.message, "err"));
