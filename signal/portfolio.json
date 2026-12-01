@@ -1,11 +1,6 @@
 {
   "next_id": 3,
-  "accounts": [
-    {
-      "id": "a1",
-      "name": "测试账户"
-    }
-  ],
+  "accounts": [],
   "positions": [],
   "closed": []
 }
