@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>网格监控 · 只读</title>
+<style>
+  :root{
+    --ink:#0f172a; --ink2:#475569; --muted:#94a3b8; --line:#e2e8f0;
+    --bg:#f1f5f9; --card:#ffffff; --accent:#0f766e;
+    --up:#b91c1c; --down:#047857; --warn:#b45309; --warn-bg:#fffbeb;
+    --err:#b91c1c; --err-bg:#fef2f2; --ok:#047857; --ok-bg:#ecfdf5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-text-size-adjust:100%;}
+  .wrap{max-width:1080px;margin:0 auto;padding:20px 14px 42px;}
+  header{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;justify-content:space-between;}
+  header h1{margin:0;font-size:20px;letter-spacing:.3px;}
+  .meta{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ink2);}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);
+    border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:14px;}
+  button{font:inherit;border-radius:8px;padding:7px 12px;cursor:pointer;
+    border:1px solid var(--line);background:#fff;color:var(--ink);}
+  button:hover{background:#f8fafc}
+  .ro-tag{margin-left:auto;font-size:12px;color:var(--ink2);background:#f8fafc;
+    border:1px solid var(--line);border-radius:999px;padding:3px 10px;white-space:nowrap;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:14px;overflow:hidden;}
+  .card-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:11px 13px;border-bottom:1px solid var(--line);}
+  .card-head h2{margin:0;font-size:15px;}
+  .card-head h2 .count{font-size:12px;color:var(--muted);font-weight:400;margin-left:4px;}
+  .card-head .muted{margin-right:auto}
+  .trade-list{padding:2px 13px;}
+  .symbol-block{padding:9px 0;}
+  .symbol-block + .symbol-block{border-top:1px solid #f1f5f9;}
+  .symbol-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;justify-content:space-between;}
+  .symbol-name{font-size:14px;font-weight:600;}
+  .symbol-price{font-variant-numeric:tabular-nums;font-weight:600;font-size:14px;}
+  .trade-row{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:5px 0 0 12px;}
+  .trade-line{display:flex;flex-wrap:wrap;gap:2px 0;align-items:center;font-size:12px;color:var(--ink2);}
+  .trade-line .sep{color:var(--muted);margin:0 5px;}
+  .trade-line .pnl{font-weight:600;}
+  .trade-actions{display:flex;align-items:center;gap:4px;margin-left:auto;}
+  .trade-date-sm{display:none;}
+  .closed-account{padding:10px 13px;border-top:1px solid #f1f5f9;}
+  .closed-account:first-child{border-top:none;}
+  .closed-head{font-size:13px;font-weight:600;margin-bottom:4px;}
+  .closed-trade{padding:8px 0;}
+  .closed-trade + .closed-trade{border-top:1px dashed #f1f5f9;}
+  .closed-top{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;justify-content:space-between;}
+  .closed-name{font-size:13px;font-weight:600;}
+  .closed-price{font-variant-numeric:tabular-nums;font-size:13px;font-weight:600;}
+  .closed-meta{display:flex;flex-wrap:wrap;gap:2px 0;align-items:center;margin-top:3px;font-size:12px;color:var(--ink2);}
+  .closed-meta .sep{color:var(--muted);margin:0 5px;}
+  .closed-meta .pnl{font-weight:600;}
+  .empty{padding:14px;color:var(--muted);font-size:13px;margin:0}
+  .muted{color:var(--muted);font-size:12px}
+  .up{color:var(--up);font-weight:600}
+  .down{color:var(--down);font-weight:600}
+  #status{margin-top:12px;font-size:13px;padding:9px 11px;border-radius:8px;display:none;white-space:pre-wrap;}
+  #status.show{display:block}
+  #status.ok{background:var(--ok-bg);color:var(--ok);border:1px solid #a7f3d0}
+  #status.warn{background:var(--warn-bg);color:var(--warn);border:1px solid #fde68a}
+  #status.err{background:var(--err-bg);color:var(--err);border:1px solid #fecaca}
+  .hidden{display:none}
+  footer{margin-top:18px;color:var(--muted);font-size:12px;line-height:1.7}
+  .ro-note{margin-top:6px;color:var(--ink2);}
+  /* 窄屏（手机）：信息一行，日期单独一行；不横向滚动 */
+  @media (max-width: 640px){
+    .card-head{flex-wrap:nowrap;}
+    .card-head h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto;}
+    .card-head h2 .count{white-space:nowrap;}
+    .card-head .muted{display:none;}
+    .symbol-head{flex-wrap:nowrap;}
+    .symbol-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto;}
+    .symbol-price{flex:0 0 auto;}
+    .trade-row{display:block;padding:6px 0 0 12px;}
+    .trade-line{flex-wrap:wrap;}
+    .trade-line .trade-date{display:none;}
+    .trade-actions{margin-top:4px;}
+    .trade-date-sm{display:inline;font-size:12px;color:var(--muted);}
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>网格监控 · 只读</h1>
+    <div class="meta">
+      <span id="snap-time">快照：读取中…</span>
+      <span id="live-time"></span>
+    </div>
+  </header>
+
+  <section class="bar">
+    <button id="btn-closed" type="button">已平仓</button>
+    <button id="btn-refresh" type="button">刷新行情</button>
+    <span class="ro-tag">只读视图</span>
+  </section>
+
+  <div id="status"></div>
+  <main id="grid"></main>
+
+  <section id="closed-panel" class="card hidden">
+    <div class="card-head"><h2>已平仓</h2><span class="muted" id="closed-count"></span></div>
+    <div id="closed-body"></div>
+  </section>
+
+  <footer>
+    盈亏% =（现价 − 买入价）/ 买入价。默认显示每日 14:00 快照价，点「刷新行情」用现场价，不写仓库、不发邮件。
+    <div class="ro-note">只读视图 · 数据更新时间以页面顶部为准</div>
+  </footer>
+</main>
+
+<script>
+"use strict";
+
+const FC_API_BASE = "https://stock-signal-odykozagme.cn-hangzhou.fcapp.run";
+
+const state = {
+  portfolio: { accounts: [], positions: [], closed: [] },
+  sha: null,
+  snapshot: null,
+  targets: [],
+  prices: {},
+  snapshotAt: null,
+  liveAt: null,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function apiBase() {
+  const url = String(FC_API_BASE || "").trim().replace(/\/+$/, "");
+  if (!url || url.indexOf("<") === 0) return null;
+  return url;
+}
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function toast(text, kind) {
+  const box = $("status");
+  box.textContent = text || "";
+  box.className = text ? "show " + (kind || "warn") : "";
+}
+
+function fmtNum(v, digits) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "—";
+  return Number(v).toFixed(digits === undefined ? 3 : digits);
+}
+
+function fmtMoney(v) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "—";
+  return "¥" + Number(v).toFixed(2);
+}
+
+function fmtPct(v) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "—";
+  const n = Number(v);
+  return (n >= 0 ? "+" : "") + n.toFixed(2) + "%";
+}
+
+function pnlClass(v) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "";
+  return Number(v) >= 0 ? "up" : "down";
+}
+
+function fmtTime(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return String(iso);
+  const pad = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate())
+    + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+
+function targetName(code) {
+  const t = state.targets.find((x) => String(x.code) === String(code));
+  return t ? (t.name || t.code) : code;
+}
+
+function accountName(id) {
+  const a = state.portfolio.accounts.find((x) => x.id === id);
+  return a ? a.name : id;
+}
+
+async function readJson(res) {
+  try { return await res.json(); } catch (e) { return {}; }
+}
+
+async function apiGet(path) {
+  const base = apiBase();
+  if (!base) throw new Error("接口地址未配置（FC_API_BASE）");
+  const res = await fetch(base + path, { method: "GET", cache: "no-store" });
+  const data = await readJson(res);
+  if (!res.ok || data.ok === false) {
+    throw new Error(data.error || data.reason || ("HTTP " + res.status));
+  }
+  return data;
+}
+
+function render() {
+  const snapAt = state.snapshotAt ? fmtTime(state.snapshotAt) : "暂无快照";
+  $("snap-time").textContent = "快照：" + snapAt;
+  $("live-time").textContent = state.liveAt ? "行情：" + fmtTime(state.liveAt) + "（刷新）" : "";
+
+  const grid = $("grid");
+  grid.textContent = "";
+  const accounts = state.portfolio.accounts || [];
+  if (!accounts.length) {
+    grid.appendChild(el("p", "empty", "暂无账户。"));
+    renderClosed();
+    return;
+  }
+  for (const acc of accounts) {
+    const rows = (state.portfolio.positions || []).filter((p) => p.account === acc.id);
+    grid.appendChild(accountBlock(acc, rows));
+  }
+  renderClosed();
+}
+
+function accountBlock(acc, rows) {
+  const sec = el("section", "card account-card");
+  const head = el("div", "card-head");
+  const title = el("h2", "", acc.name || acc.id);
+  title.appendChild(el("span", "count", "（" + rows.length + " 笔）"));
+  head.appendChild(title);
+  head.appendChild(el("span", "muted", acc.id));
+  sec.appendChild(head);
+
+  if (!rows.length) {
+    sec.appendChild(el("p", "empty", "暂无持仓"));
+    return sec;
+  }
+
+  const list = el("div", "trade-list");
+  const groups = [];
+  const index = new Map();
+  for (const p of rows) {
+    const code = String(p.code);
+    if (!index.has(code)) {
+      index.set(code, groups.length);
+      groups.push({ code: code, items: [] });
+    }
+    groups[index.get(code)].items.push(p);
+  }
+
+  for (const group of groups) {
+    const cur = state.prices[group.code];
+    const hasPrice = cur !== null && cur !== undefined && !isNaN(Number(cur));
+    const block = el("div", "symbol-block");
+    const head2 = el("div", "symbol-head");
+    head2.appendChild(el("div", "symbol-name",
+      targetName(group.code) + " (" + group.code + ")"));
+    head2.appendChild(el("span", "symbol-price", hasPrice ? fmtNum(cur, 4) : "—"));
+    block.appendChild(head2);
+
+    for (const p of group.items) {
+      const pct = hasPrice ? (Number(cur) - Number(p.price)) / Number(p.price) * 100 : null;
+      const row = el("div", "trade-row");
+      const line = el("div", "trade-line");
+      line.appendChild(el("span", "", "买入 " + fmtNum(p.price, 4)));
+      line.appendChild(el("span", "sep", "·"));
+      line.appendChild(el("span", "pnl " + pnlClass(pct), "盈亏 " + fmtPct(pct)));
+      line.appendChild(el("span", "sep", "·"));
+      line.appendChild(el("span", "", "金额 " + fmtMoney(p.amount)));
+      line.appendChild(el("span", "sep", "·"));
+      line.appendChild(el("span", "trade-date", p.date || "—"));
+
+      const actions = el("div", "trade-actions");
+      actions.appendChild(el("span", "trade-date-sm", p.date || "—"));
+      row.append(line, actions);
+      block.appendChild(row);
+    }
+    list.appendChild(block);
+  }
+  sec.appendChild(list);
+  return sec;
+}
+
+function renderClosed() {
+  const rows = state.portfolio.closed || [];
+  $("closed-count").textContent = rows.length ? rows.length + " 笔" : "";
+  const box = $("closed-body");
+  box.textContent = "";
+  if (!rows.length) {
+    box.appendChild(el("p", "empty", "暂无已平仓记录。"));
+    return;
+  }
+  const groups = new Map();
+  for (const p of rows) {
+    const key = p.account || "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(p);
+  }
+  for (const [aid, items] of groups) {
+    const sec = el("section", "closed-account");
+    sec.appendChild(el("div", "closed-head",
+      accountName(aid) + "（" + items.length + " 笔）"));
+    for (const p of items) {
+      const block = el("article", "closed-trade");
+      const top = el("div", "closed-top");
+      top.appendChild(el("div", "closed-name", targetName(p.code) + " (" + p.code + ")"));
+      top.appendChild(el("span", "closed-price", "卖价 " + fmtNum(p.sell_price, 4)));
+      const meta = el("div", "closed-meta");
+      meta.appendChild(el("span", "", "买入 " + fmtNum(p.price, 4)));
+      meta.appendChild(el("span", "sep", "·"));
+      meta.appendChild(el("span", "", "卖价 " + fmtNum(p.sell_price, 4)));
+      meta.appendChild(el("span", "sep", "·"));
+      meta.appendChild(el("span", "pnl " + pnlClass(p.pnl_pct), "盈亏 " + fmtPct(p.pnl_pct)));
+      meta.appendChild(el("span", "sep", "·"));
+      meta.appendChild(el("span", "pnl " + pnlClass(p.pnl_pct), "约赚 " + fmtMoney(p.pnl_amount)));
+      meta.appendChild(el("span", "sep", "·"));
+      meta.appendChild(el("span", "", (p.date || "—") + " → " + (p.sell_date || "—")));
+      block.append(top, meta);
+      sec.appendChild(block);
+    }
+    box.appendChild(sec);
+  }
+}
+
+async function refreshPrices() {
+  const btn = $("btn-refresh");
+  btn.disabled = true;
+  try {
+    const data = await apiGet("/refresh");
+    state.prices = data.prices || {};
+    state.liveAt = data.at || new Date().toISOString();
+    render();
+    toast("行情已刷新" + (data.cached ? "（60 秒内缓存）" : ""), "ok");
+  } catch (e) {
+    toast("刷新失败：" + e.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function loadAll() {
+  const base = apiBase();
+  if (!base) {
+    toast("接口地址还没配置：先把 FC_API_BASE 换成函数 HTTP 地址。", "warn");
+    render();
+    return;
+  }
+  const results = await Promise.all([
+    apiGet("/portfolio"),
+    apiGet("/snapshot").catch(() => ({ ok: false, reason: "no_snapshot" })),
+    apiGet("/config").catch(() => ({ ok: false, targets: [] })),
+  ]);
+  state.portfolio = results[0].portfolio;
+  state.sha = results[0].sha;
+  if (results[1] && results[1].ok) {
+    state.snapshot = results[1].snapshot;
+    state.snapshotAt = results[1].snapshot.generated_at;
+    state.prices = results[1].snapshot.prices || {};
+  } else {
+    state.snapshot = null;
+    state.snapshotAt = null;
+    state.prices = {};
+  }
+  state.targets = (results[2] && results[2].targets) || [];
+  state.liveAt = null;
+  render();
+}
+
+$("btn-closed").addEventListener("click", () => {
+  $("closed-panel").classList.toggle("hidden");
+});
+$("btn-refresh").addEventListener("click", refreshPrices);
+
+(function init() {
+  loadAll().catch((e) => toast("加载失败：" + e.message, "err"));
+})();
+</script>
+</body>
+</html>
