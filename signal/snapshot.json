@@ -1,0 +1,59 @@
+{
+  "generated_at": "2026-12-01T19:35:39+08:00",
+  "source": "manual",
+  "prices": {
+    "513020": 0.734,
+    "601899": 24.75
+  },
+  "positions": [
+    {
+      "id": "p5",
+      "account": "a3",
+      "code": "513020",
+      "name": "港股科技ETF",
+      "buy_price": 0.842,
+      "amount": 5000.0,
+      "current": 0.734,
+      "pnl_pct": -12.83,
+      "pnl_amount": -641.5,
+      "date": "2026-10-19"
+    },
+    {
+      "id": "p6",
+      "account": "a3",
+      "code": "601899",
+      "name": "紫金矿业",
+      "buy_price": 23.88,
+      "amount": 5000.0,
+      "current": 24.75,
+      "pnl_pct": 3.64,
+      "pnl_amount": 182.0,
+      "date": "2026-11-19"
+    },
+    {
+      "id": "p7",
+      "account": "a3",
+      "code": "513020",
+      "name": "港股科技ETF",
+      "buy_price": 0.738,
+      "amount": 5000.0,
+      "current": 0.734,
+      "pnl_pct": -0.54,
+      "pnl_amount": -27.0,
+      "date": "2026-12-01"
+    },
+    {
+      "id": "p9",
+      "account": "a8",
+      "code": "513020",
+      "name": "港股科技ETF",
+      "buy_price": 0.74,
+      "amount": 10000.0,
+      "current": 0.734,
+      "pnl_pct": -0.81,
+      "pnl_amount": -81.0,
+      "date": "2026-12-01"
+    }
+  ],
+  "trigger": "ops-verify"
+}
