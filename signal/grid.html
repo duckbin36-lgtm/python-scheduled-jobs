@@ -353,7 +353,6 @@ function accountBlock(acc, rows) {
 
     for (const p of group.items) {
       const pct = hasPrice ? (Number(cur) - Number(p.price)) / Number(p.price) * 100 : null;
-      const gain = pct === null ? null : Number(p.amount) * pct / 100;
       const row = el("div", "trade-row");
 
       const line = el("div", "trade-line");
@@ -362,8 +361,6 @@ function accountBlock(acc, rows) {
       line.appendChild(el("span", "pnl " + pnlClass(pct), "盈亏 " + fmtPct(pct)));
       line.appendChild(el("span", "sep", "·"));
       line.appendChild(el("span", "", "金额 " + fmtMoney(p.amount)));
-      line.appendChild(el("span", "sep", "·"));
-      line.appendChild(el("span", "pnl " + pnlClass(pct), "约赚 " + fmtMoney(gain)));
       line.appendChild(el("span", "sep", "·"));
       line.appendChild(el("span", "trade-date", p.date || "—"));
 
