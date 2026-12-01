@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>股市信号 · 点位编辑</title>
+<style>
+  :root{
+    --ink:#0f172a; --ink2:#475569; --muted:#94a3b8; --line:#e2e8f0;
+    --bg:#f1f5f9; --card:#ffffff; --accent:#0f766e; --accent-ink:#ffffff;
+    --warn:#b45309; --warn-bg:#fffbeb; --err:#b91c1c; --err-bg:#fef2f2; --ok:#047857; --ok-bg:#ecfdf5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-text-size-adjust:100%;}
+  .wrap{max-width:980px;margin:0 auto;padding:22px 14px 40px;}
+  header h1{margin:0 0 6px;font-size:20px;letter-spacing:.3px;}
+  header .sub{margin:0;color:var(--ink2);font-size:13px;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:14px;}
+  .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;}
+  label.pwd{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink2);}
+  input,select{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);
+    border-radius:8px;padding:8px 9px;min-width:0;}
+  input:focus,select:focus{outline:2px solid #99f6e4;outline-offset:1px;border-color:#14b8a6;}
+  #password{width:170px;}
+  .chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2);}
+  .tag{margin-left:auto;font-size:12px;color:var(--ink2);background:#f8fafc;border:1px solid var(--line);
+    border-radius:999px;padding:3px 10px;white-space:nowrap;}
+  .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;}
+  button{font:inherit;border-radius:8px;padding:8px 14px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);}
+  button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600;}
+  button.ghost:hover{background:#f8fafc}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .msg{margin-top:12px;font-size:13px;padding:9px 11px;border-radius:8px;display:none;white-space:pre-wrap;word-break:break-word;}
+  .msg.show{display:block}
+  .msg.ok{background:var(--ok-bg);color:var(--ok);border:1px solid #a7f3d0}
+  .msg.warn{background:var(--warn-bg);color:var(--warn);border:1px solid #fde68a}
+  .msg.err{background:var(--err-bg);color:var(--err);border:1px solid #fecaca}
+  .table-wrap{overflow-x:auto;padding:0;}
+  table{border-collapse:collapse;width:100%;min-width:880px;}
+  th{font-size:12px;color:var(--ink2);font-weight:600;text-align:left;background:#f8fafc;
+    padding:10px 8px;border-bottom:1px solid var(--line);white-space:nowrap;}
+  td{padding:8px;border-bottom:1px solid #f1f5f9;vertical-align:middle;}
+  tr:last-child td{border-bottom:none}
+  td input,td select{width:100%;padding:7px 8px;font-size:13px}
+  td input[data-f="code"]{min-width:78px}
+  td input[data-f="name"]{min-width:110px}
+  td input[data-f="anchor"]{min-width:82px}
+  td input[data-f="anchor_date"]{min-width:118px}
+  td select{min-width:96px}
+  button.del{color:var(--err);border-color:#fecaca;padding:6px 10px;font-size:12px;white-space:nowrap;}
+  footer{margin-top:16px;color:var(--muted);font-size:12px;line-height:1.7;}
+  @media (max-width:640px){
+    .tag{margin-left:0;width:100%;text-align:center}
+    header h1{font-size:18px}
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>股市信号 · 点位编辑</h1>
+    <p class="sub">改完数字点保存，下一交易日 14:00 生效，不用重新部署。密码只保存在这台设备的浏览器里。</p>
+  </header>
+
+  <section class="card">
+    <div class="row">
+      <label class="pwd">密码
+        <input id="password" type="password" autocomplete="current-password" placeholder="编辑密码">
+      </label>
+      <label class="chk"><input id="remember" type="checkbox" checked> 记住密码</label>
+      <span id="source" class="tag">读取中…</span>
+    </div>
+    <div class="actions">
+      <button id="btn-load" class="ghost" type="button">重新读取</button>
+      <button id="btn-add" class="ghost" type="button">+ 加一行</button>
+      <button id="btn-save" class="primary" type="button">保存</button>
+    </div>
+    <div id="msg" class="msg"></div>
+  </section>
+
+  <section class="card table-wrap">
+    <table id="grid">
+      <thead>
+        <tr>
+          <th>代码</th><th>名称</th><th>锚价</th><th>锚定日</th>
+          <th>方向</th><th>幅度 %</th><th>反转 %</th><th></th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </section>
+
+  <footer>
+    代码 6 位数字；锚价、幅度、反转门槛必须大于 0；锚定日格式 YYYY-MM-DD。
+    方向：双向 / 只监控上破 / 只监控下破。保存失败不会清空表单，可以改完再试。
+  </footer>
+</main>
+
+<script>
+"use strict";
+
+// 已部署的函数 HTTP 地址（2026-12-01）
+const FC_CONFIG_URL = "https://stock-signal-odykozagme.cn-hangzhou.fcapp.run";
+const PWD_KEY = "stock_signal_edit_password";
+
+const $ = (id) => document.getElementById(id);
+const tbody = $("tbody");
+
+function apiBase() {
+  const url = String(FC_CONFIG_URL || "").trim().replace(/\/+$/, "");
+  if (!url || url.indexOf("<") === 0) return null;
+  return url;
+}
+
+function setMsg(text, kind) {
+  const el = $("msg");
+  el.textContent = text || "";
+  el.className = "msg" + (text ? " show " + (kind || "warn") : "");
+}
+
+function setSource(text) {
+  $("source").textContent = text;
+}
+
+function cell(child) {
+  const td = document.createElement("td");
+  if (child) td.appendChild(child);
+  return td;
+}
+
+function makeInput(field, value, opts) {
+  const el = document.createElement("input");
+  el.dataset.f = field;
+  el.type = (opts && opts.type) || "text";
+  el.value = value === undefined || value === null ? "" : String(value);
+  if (opts && opts.placeholder) el.placeholder = opts.placeholder;
+  if (opts && opts.maxlength) el.maxLength = opts.maxlength;
+  if (el.type === "number") { el.step = "any"; el.min = "0"; el.inputMode = "decimal"; }
+  return el;
+}
+
+function makeDirection(value) {
+  const sel = document.createElement("select");
+  sel.dataset.f = "direction";
+  [["both", "双向"], ["up", "只监控上破"], ["down", "只监控下破"]].forEach(([v, label]) => {
+    const o = document.createElement("option");
+    o.value = v; o.textContent = label;
+    sel.appendChild(o);
+  });
+  sel.value = ["both", "up", "down"].includes(value) ? value : "both";
+  return sel;
+}
+
+function addRow(t) {
+  t = t || {};
+  const tr = document.createElement("tr");
+  tr.appendChild(cell(makeInput("code", t.code, { placeholder: "6位代码", maxlength: 6 })));
+  tr.appendChild(cell(makeInput("name", t.name, { placeholder: "名称" })));
+  tr.appendChild(cell(makeInput("anchor", t.anchor, { type: "number", placeholder: "0.000" })));
+  tr.appendChild(cell(makeInput("anchor_date", t.anchor_date, { placeholder: "2026-01-01" })));
+  tr.appendChild(cell(makeDirection(t.direction)));
+  tr.appendChild(cell(makeInput("trigger_pct", t.trigger_pct, { type: "number", placeholder: "8" })));
+  tr.appendChild(cell(makeInput("pullback_pct", t.pullback_pct, { type: "number", placeholder: "1.5" })));
+  const del = document.createElement("button");
+  del.type = "button";
+  del.className = "del";
+  del.textContent = "删除";
+  del.addEventListener("click", () => tr.remove());
+  tr.appendChild(cell(del));
+  tbody.appendChild(tr);
+}
+
+function renderRows(targets) {
+  tbody.textContent = "";
+  (targets || []).forEach(addRow);
+}
+
+function collect() {
+  return Array.from(tbody.querySelectorAll("tr")).map((tr) => {
+    const val = (f) => {
+      const el = tr.querySelector('[data-f="' + f + '"]');
+      return el ? String(el.value || "").trim() : "";
+    };
+    return {
+      code: val("code"),
+      name: val("name"),
+      anchor: Number(val("anchor")),
+      anchor_date: val("anchor_date"),
+      direction: val("direction") || "both",
+      trigger_pct: Number(val("trigger_pct")),
+      pullback_pct: Number(val("pullback_pct")),
+    };
+  });
+}
+
+function validate(targets) {
+  if (!targets.length) return "至少保留一只标的。";
+  const seen = new Set();
+  for (let i = 0; i < targets.length; i++) {
+    const t = targets[i];
+    const row = "第 " + (i + 1) + " 行：";
+    if (!/^\d{6}$/.test(t.code)) return row + "代码必须是 6 位数字";
+    if (seen.has(t.code)) return row + "代码 " + t.code + " 重复";
+    seen.add(t.code);
+    if (!(t.anchor > 0)) return row + "锚价必须大于 0";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(t.anchor_date)) return row + "锚定日格式应为 YYYY-MM-DD";
+    if (!(t.trigger_pct > 0)) return row + "幅度必须大于 0";
+    if (!(t.pullback_pct > 0)) return row + "反转门槛必须大于 0";
+  }
+  return "";
+}
+
+async function readJson(res) {
+  try { return await res.json(); } catch (e) { return {}; }
+}
+
+async function loadConfig() {
+  const base = apiBase();
+  if (!base) {
+    setMsg("接口地址还没配置：请先把文件顶部的 FC_CONFIG_URL 换成函数 HTTP 地址。", "warn");
+    if (!tbody.children.length) addRow({ direction: "both" });
+    setSource("未连接");
+    return;
+  }
+  setMsg("读取中…", "warn");
+  try {
+    const res = await fetch(base + "/config", { method: "GET", cache: "no-store" });
+    const data = await readJson(res);
+    if (!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
+    renderRows(data.targets || []);
+    if (data.source === "remote") {
+      setSource("参数来源：GitHub");
+      setMsg("已读取 " + (data.targets || []).length + " 只标的。", "ok");
+    } else {
+      setSource("参数来源：内置默认");
+      setMsg("远程参数不可用，当前显示内置默认（" + (data.note || "未知原因") + "）。", "warn");
+    }
+  } catch (e) {
+    setMsg("读取失败：" + e.message + "（页面仍可手动编辑和保存）", "err");
+    if (!tbody.children.length) addRow({ direction: "both" });
+    setSource("读取失败");
+  }
+}
+
+async function save() {
+  const base = apiBase();
+  if (!base) {
+    setMsg("接口地址还没配置，无法保存。", "warn");
+    return;
+  }
+  const password = $("password").value;
+  if (!password) {
+    setMsg("请先填密码。", "warn");
+    $("password").focus();
+    return;
+  }
+  const targets = collect();
+  const problem = validate(targets);
+  if (problem) {
+    setMsg(problem, "err");
+    return;
+  }
+  if ($("remember").checked) localStorage.setItem(PWD_KEY, password);
+  else localStorage.removeItem(PWD_KEY);
+
+  const btn = $("btn-save");
+  btn.disabled = true;
+  setMsg("保存中…", "warn");
+  try {
+    const res = await fetch(base + "/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: password, targets: targets }),
+    });
+    const data = await readJson(res);
+    if (!res.ok || !data.ok) {
+      const extra = data.problems && data.problems.length ? "：" + data.problems.join("；") : "";
+      throw new Error((data.error || ("HTTP " + res.status)) + extra);
+    }
+    setMsg("已保存 " + (data.count || targets.length) + " 只标的，下一交易日 14:00 生效。", "ok");
+    setSource("参数来源：GitHub（刚更新）");
+  } catch (e) {
+    setMsg("保存失败：" + e.message + "（表单未清空，可重试）", "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+$("btn-load").addEventListener("click", loadConfig);
+$("btn-add").addEventListener("click", () => addRow({ direction: "both" }));
+$("btn-save").addEventListener("click", save);
+
+(function init() {
+  const saved = localStorage.getItem(PWD_KEY);
+  if (saved) $("password").value = saved;
+  loadConfig();
+})();
+</script>
+</body>
+</html>
