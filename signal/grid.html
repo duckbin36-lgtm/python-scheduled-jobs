@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>网格监控</title>
+<style>
+  :root{
+    --ink:#0f172a; --ink2:#475569; --muted:#94a3b8; --line:#e2e8f0;
+    --bg:#f1f5f9; --card:#ffffff; --accent:#0f766e; --accent-ink:#fff;
+    --up:#b91c1c; --down:#047857; --warn:#b45309; --warn-bg:#fffbeb;
+    --err:#b91c1c; --err-bg:#fef2f2; --ok:#047857; --ok-bg:#ecfdf5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-text-size-adjust:100%;}
+  .wrap{max-width:1080px;margin:0 auto;padding:20px 14px 42px;}
+  header{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;justify-content:space-between;}
+  header h1{margin:0;font-size:20px;letter-spacing:.3px;}
+  .meta{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ink2);}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);
+    border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:14px;}
+  .bar label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2);}
+  input,select,textarea{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);
+    border-radius:8px;padding:7px 9px;min-width:0;}
+  input:focus,select:focus,textarea:focus{outline:2px solid #99f6e4;outline-offset:1px;border-color:#14b8a6;}
+  #password{width:150px;}
+  button,a.btn{font:inherit;border-radius:8px;padding:7px 12px;cursor:pointer;
+    border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none;display:inline-block;}
+  button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600;}
+  button.ghost:hover,a.btn:hover{background:#f8fafc}
+  button.mini{padding:4px 8px;font-size:12px;border-radius:6px}
+  button.danger{color:var(--err);border-color:#fecaca}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:14px;overflow:hidden;}
+  .card-head{display:flex;gap:8px;align-items:center;padding:11px 13px;border-bottom:1px solid var(--line);}
+  .card-head h2{margin:0;font-size:15px;}
+  .card-head .muted{margin-right:auto}
+  .empty{padding:14px;color:var(--muted);font-size:13px;margin:0}
+  .muted{color:var(--muted);font-size:12px}
+  .table-wrap{overflow-x:auto}
+  table{border-collapse:collapse;width:100%;min-width:820px}
+  th{font-size:11px;color:var(--ink2);font-weight:600;text-align:left;background:#f8fafc;
+    padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap;}
+  td{padding:9px 8px;border-bottom:1px solid #f1f5f9;font-size:13px;white-space:nowrap;}
+  tr:last-child td{border-bottom:none}
+  .up{color:var(--up);font-weight:600}
+  .down{color:var(--down);font-weight:600}
+  .num{text-align:right;font-variant-numeric:tabular-nums}
+  #status{margin-top:12px;font-size:13px;padding:9px 11px;border-radius:8px;display:none;white-space:pre-wrap;}
+  #status.show{display:block}
+  #status.ok{background:var(--ok-bg);color:var(--ok);border:1px solid #a7f3d0}
+  #status.warn{background:var(--warn-bg);color:var(--warn);border:1px solid #fde68a}
+  #status.err{background:var(--err-bg);color:var(--err);border:1px solid #fecaca}
+  .modal{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;
+    justify-content:center;padding:16px;z-index:20}
+  .modal.hidden,.hidden{display:none}
+  .modal-card{background:#fff;border-radius:14px;max-width:440px;width:100%;max-height:88vh;overflow:auto;padding:16px;}
+  .modal-card h2{margin:0 0 12px;font-size:16px}
+  .field{margin-bottom:10px}
+  .field label{display:block;font-size:12px;color:var(--ink2);margin-bottom:4px}
+  .field input,.field select,.field textarea{width:100%}
+  .modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+  footer{margin-top:18px;color:var(--muted);font-size:12px;line-height:1.7}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>网格监控</h1>
+    <div class="meta">
+      <span id="snap-time">快照：读取中…</span>
+      <span id="live-time"></span>
+    </div>
+  </header>
+
+  <section class="bar">
+    <label>密码 <input id="password" type="password" autocomplete="current-password" placeholder="保存时填写"></label>
+    <label><input id="remember" type="checkbox" checked> 记住</label>
+    <button id="btn-add-position" class="primary" type="button">新增交易</button>
+    <button id="btn-add-account" type="button">新建账户</button>
+    <button id="btn-closed" type="button">已平仓</button>
+    <a id="btn-edit-targets" class="btn" href="edit.html">品种参数</a>
+    <button id="btn-refresh" type="button">刷新行情</button>
+  </section>
+
+  <div id="status"></div>
+  <main id="grid"></main>
+
+  <section id="closed-panel" class="card hidden">
+    <div class="card-head"><h2>已平仓</h2><span class="muted" id="closed-count"></span></div>
+    <div id="closed-body" class="table-wrap"></div>
+  </section>
+
+  <footer>
+    盈亏% =（现价 − 买入价）/ 买入价；约赚 = 金额 × 盈亏%。默认显示 14:00 快照价，点「刷新行情」用现场价，不写仓库。
+    所有写操作都要密码；同一笔交易卖出即整笔平仓，不会卖一半。
+  </footer>
+</main>
+
+<div id="modal" class="modal hidden">
+  <div class="modal-card">
+    <h2 id="modal-title"></h2>
+    <div id="modal-body"></div>
+    <div class="modal-actions">
+      <button id="modal-cancel" type="button">取消</button>
+      <button id="modal-ok" class="primary" type="button">确定</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// 部署后替换成函数 HTTP 地址（例如 https://xxxx.cn-hangzhou.fcapp.run）
+const FC_API_BASE = "https://stock-signal-odykozagme.cn-hangzhou.fcapp.run";
+const PWD_KEY = "stock_signal_grid_password";
+
+const state = {
+  portfolio: { accounts: [], positions: [], closed: [] },
+  sha: null,
+  snapshot: null,
+  targets: [],
+  prices: {},
+  snapshotAt: null,
+  liveAt: null,
+};
+
+const $ = (id) => document.getElementById(id);
+
+function apiBase() {
+  const url = String(FC_API_BASE || "").trim().replace(/\/+$/, "");
+  if (!url || url.indexOf("<") === 0) return null;
+  return url;
+}
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function toast(text, kind) {
+  const box = $("status");
+  box.textContent = text || "";
+  box.className = text ? "show " + (kind || "warn") : "";
+}
+
+function fmtNum(v, digits) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "—";
+  return Number(v).toFixed(digits === undefined ? 3 : digits);
+}
+
+function fmtMoney(v) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "—";
+  return "¥" + Number(v).toFixed(2);
+}
+
+function fmtPct(v) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "—";
+  const n = Number(v);
+  return (n >= 0 ? "+" : "") + n.toFixed(2) + "%";
+}
+
+function pnlClass(v) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "";
+  return Number(v) >= 0 ? "up" : "down";
+}
+
+function fmtTime(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return String(iso);
+  const pad = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate())
+    + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+
+function todayStr() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+}
+
+function targetName(code) {
+  const t = state.targets.find((x) => String(x.code) === String(code));
+  return t ? (t.name || t.code) : code;
+}
+
+function accountName(id) {
+  const a = state.portfolio.accounts.find((x) => x.id === id);
+  return a ? a.name : id;
+}
+
+async function apiGet(path) {
+  const base = apiBase();
+  if (!base) throw new Error("接口地址未配置（FC_API_BASE）");
+  const res = await fetch(base + path, { method: "GET", cache: "no-store" });
+  const data = await readJson(res);
+  if (!res.ok || data.ok === false) {
+    throw new Error(data.error || data.reason || ("HTTP " + res.status));
+  }
+  return data;
+}
+
+async function readJson(res) {
+  try { return await res.json(); } catch (e) { return {}; }
+}
+
+async function apiWrite(op, payload) {
+  const base = apiBase();
+  if (!base) throw new Error("接口地址未配置（FC_API_BASE）");
+  const password = $("password").value;
+  if (!password) throw new Error("请先填密码");
+  const res = await fetch(base + "/portfolio", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password: password, op: op, payload: payload, sha: state.sha }),
+  });
+  const data = await readJson(res);
+  if (res.status === 409) {
+    if (data.portfolio) state.portfolio = data.portfolio;
+    state.sha = data.sha;
+    render();
+    throw new Error("数据已更新，已刷新；请确认后重试");
+  }
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || ("HTTP " + res.status));
+  }
+  if ($("remember").checked) localStorage.setItem(PWD_KEY, password);
+  else localStorage.removeItem(PWD_KEY);
+  state.portfolio = data.portfolio || state.portfolio;
+  state.sha = data.sha || state.sha;
+  render();
+  return data;
+}
+
+// ---------------------------------------------------------------------------
+// 渲染
+// ---------------------------------------------------------------------------
+
+function render() {
+  const snapAt = state.snapshotAt ? fmtTime(state.snapshotAt) : "暂无快照";
+  $("snap-time").textContent = "快照：" + snapAt;
+  $("live-time").textContent = state.liveAt ? "行情：" + fmtTime(state.liveAt) + "（刷新）" : "";
+
+  const grid = $("grid");
+  grid.textContent = "";
+  const accounts = state.portfolio.accounts || [];
+  if (!accounts.length) {
+    grid.appendChild(el("p", "empty", "还没有账户，点「新建账户」开始。"));
+    renderClosed();
+    return;
+  }
+  for (const acc of accounts) {
+    const rows = (state.portfolio.positions || []).filter((p) => p.account === acc.id);
+    grid.appendChild(accountBlock(acc, rows));
+  }
+  renderClosed();
+}
+
+function accountBlock(acc, rows) {
+  const sec = el("section", "card");
+  const head = el("div", "card-head");
+  head.appendChild(el("h2", "", acc.name || acc.id));
+  head.appendChild(el("span", "muted", acc.id));
+  const rename = el("button", "mini", "改名");
+  rename.type = "button";
+  rename.addEventListener("click", () => renameAccount(acc));
+  const del = el("button", "mini danger", "删账户");
+  del.type = "button";
+  del.addEventListener("click", () => deleteAccount(acc));
+  head.append(rename, del);
+  sec.appendChild(head);
+
+  if (!rows.length) {
+    sec.appendChild(el("p", "empty", "暂无持仓"));
+    return sec;
+  }
+
+  const wrap = el("div", "table-wrap");
+  const table = el("table");
+  const thead = el("thead");
+  const htr = el("tr");
+  ["品种", "买入价", "金额", "买入日期", "现价", "盈亏%", "约赚", "操作"].forEach((h) => {
+    const th = el("th", h === "盈亏%" || h === "约赚" ? "num" : "", h);
+    htr.appendChild(th);
+  });
+  thead.appendChild(htr);
+  table.appendChild(thead);
+
+  const tbody = el("tbody");
+  for (const p of rows) {
+    const cur = state.prices[p.code];
+    const hasPrice = cur !== null && cur !== undefined && !isNaN(Number(cur));
+    const pct = hasPrice ? (Number(cur) - Number(p.price)) / Number(p.price) * 100 : null;
+    const gain = pct === null ? null : Number(p.amount) * pct / 100;
+
+    const tr = el("tr");
+    tr.appendChild(el("td", "", targetName(p.code) + " (" + p.code + ")"));
+    tr.appendChild(el("td", "num", fmtNum(p.price, 4)));
+    tr.appendChild(el("td", "num", fmtMoney(p.amount)));
+    tr.appendChild(el("td", "", p.date || "—"));
+    tr.appendChild(el("td", "num", hasPrice ? fmtNum(cur, 4) : "—"));
+    tr.appendChild(el("td", "num " + pnlClass(pct), fmtPct(pct)));
+    tr.appendChild(el("td", "num " + pnlClass(pct), fmtMoney(gain)));
+
+    const ops = el("td");
+    const close = el("button", "mini", "平仓");
+    close.type = "button";
+    close.addEventListener("click", () => closePosition(p, hasPrice ? Number(cur) : null));
+    const edit = el("button", "mini", "改");
+    edit.type = "button";
+    edit.addEventListener("click", () => editPosition(p));
+    const del = el("button", "mini danger", "删");
+    del.type = "button";
+    del.addEventListener("click", () => deletePosition(p));
+    ops.append(close, edit, del);
+    tr.appendChild(ops);
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  sec.appendChild(wrap);
+  return sec;
+}
+
+function renderClosed() {
+  const rows = state.portfolio.closed || [];
+  $("closed-count").textContent = rows.length ? rows.length + " 笔" : "";
+  const box = $("closed-body");
+  box.textContent = "";
+  if (!rows.length) {
+    box.appendChild(el("p", "empty", "暂无已平仓记录。"));
+    return;
+  }
+  const table = el("table");
+  const thead = el("thead");
+  const htr = el("tr");
+  ["品种", "买入价", "买入日期", "卖出价", "卖出日期", "盈亏%", "约赚", "账户"].forEach((h) => {
+    htr.appendChild(el("th", h === "盈亏%" || h === "约赚" ? "num" : "", h));
+  });
+  thead.appendChild(htr);
+  table.appendChild(thead);
+  const tbody = el("tbody");
+  for (const p of rows) {
+    const tr = el("tr");
+    tr.appendChild(el("td", "", targetName(p.code) + " (" + p.code + ")"));
+    tr.appendChild(el("td", "num", fmtNum(p.price, 4)));
+    tr.appendChild(el("td", "", p.date || "—"));
+    tr.appendChild(el("td", "num", fmtNum(p.sell_price, 4)));
+    tr.appendChild(el("td", "", p.sell_date || "—"));
+    tr.appendChild(el("td", "num " + pnlClass(p.pnl_pct), fmtPct(p.pnl_pct)));
+    tr.appendChild(el("td", "num " + pnlClass(p.pnl_pct), fmtMoney(p.pnl_amount)));
+    tr.appendChild(el("td", "", accountName(p.account)));
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  box.appendChild(table);
+}
+
+// ---------------------------------------------------------------------------
+// 弹窗
+// ---------------------------------------------------------------------------
+
+let modalSubmit = null;
+
+function openModal(title, bodyNode, submit) {
+  $("modal-title").textContent = title;
+  const body = $("modal-body");
+  body.textContent = "";
+  body.appendChild(bodyNode);
+  modalSubmit = submit;
+  $("modal").classList.remove("hidden");
+}
+
+function closeModal() {
+  $("modal").classList.add("hidden");
+  modalSubmit = null;
+}
+
+$("modal-cancel").addEventListener("click", closeModal);
+$("modal-ok").addEventListener("click", async () => {
+  if (!modalSubmit) return;
+  $("modal-ok").disabled = true;
+  try {
+    await modalSubmit();
+    closeModal();
+  } catch (e) {
+    toast("操作失败：" + e.message, "err");
+  } finally {
+    $("modal-ok").disabled = false;
+  }
+});
+
+function field(labelText, inputNode) {
+  const wrap = el("div", "field");
+  wrap.appendChild(el("label", "", labelText));
+  wrap.appendChild(inputNode);
+  return wrap;
+}
+
+function input(type, value, attrs) {
+  const node = el("input");
+  node.type = type || "text";
+  if (value !== undefined && value !== null) node.value = String(value);
+  if (attrs) Object.assign(node, attrs);
+  if (node.type === "number") { node.step = "any"; node.inputMode = "decimal"; }
+  return node;
+}
+
+function select(options, value) {
+  const node = el("select");
+  for (const opt of options) {
+    const o = el("option", "", opt.label);
+    o.value = String(opt.value);
+    node.appendChild(o);
+  }
+  if (value !== undefined) node.value = String(value);
+  return node;
+}
+
+// ---------------------------------------------------------------------------
+// 操作
+// ---------------------------------------------------------------------------
+
+function addPosition() {
+  if (!state.portfolio.accounts.length) throw new Error("先新建账户");
+  if (!state.targets.length) throw new Error("品种目录为空");
+  const accountSel = select(state.portfolio.accounts.map((a) => ({ value: a.id, label: a.name + " (" + a.id + ")" })));
+  const codeSel = select(state.targets.map((t) => ({ value: t.code, label: (t.name || t.code) + " (" + t.code + ")" })));
+  const price = input("number", "");
+  const amount = input("number", "");
+  const date = input("date", todayStr());
+  const note = input("text", "");
+  const box = el("div");
+  box.append(
+    field("账户", accountSel),
+    field("品种", codeSel),
+    field("买入价", price),
+    field("金额（元）", amount),
+    field("买入日期", date),
+    field("备注（可选）", note)
+  );
+  openModal("新增交易", box, async () => {
+    await apiWrite("add_position", {
+      account: accountSel.value,
+      code: codeSel.value,
+      price: Number(price.value),
+      amount: Number(amount.value),
+      date: date.value,
+      note: note.value,
+    });
+    toast("已新增交易", "ok");
+  });
+}
+
+function addAccount() {
+  const name = input("text", "");
+  const box = el("div");
+  box.appendChild(field("账户名称", name));
+  openModal("新建账户", box, async () => {
+    await apiWrite("add_account", { name: name.value.trim() });
+    toast("已新建账户", "ok");
+  });
+}
+
+function renameAccount(acc) {
+  const name = input("text", acc.name || "");
+  const box = el("div");
+  box.appendChild(field("账户名称", name));
+  openModal("账户改名", box, async () => {
+    await apiWrite("rename_account", { id: acc.id, name: name.value.trim() });
+    toast("已改名", "ok");
+  });
+}
+
+function deleteAccount(acc) {
+  if (!confirm("删除账户「" + (acc.name || acc.id) + "」？只有没有交易记录的账户能删。")) return;
+  apiWrite("delete_account", { id: acc.id })
+    .then(() => toast("已删除账户", "ok"))
+    .catch((e) => toast("删除失败：" + e.message, "err"));
+}
+
+function editPosition(p) {
+  const accountSel = select(state.portfolio.accounts.map((a) => ({ value: a.id, label: a.name + " (" + a.id + ")" })), p.account);
+  const codeSel = select(state.targets.map((t) => ({ value: t.code, label: (t.name || t.code) + " (" + t.code + ")" })), p.code);
+  const price = input("number", p.price);
+  const amount = input("number", p.amount);
+  const date = input("date", p.date);
+  const note = input("text", p.note || "");
+  const box = el("div");
+  box.append(
+    field("账户", accountSel),
+    field("品种", codeSel),
+    field("买入价", price),
+    field("金额（元）", amount),
+    field("买入日期", date),
+    field("备注（可选）", note)
+  );
+  openModal("修改持仓", box, async () => {
+    await apiWrite("update_position", {
+      id: p.id,
+      account: accountSel.value,
+      code: codeSel.value,
+      price: Number(price.value),
+      amount: Number(amount.value),
+      date: date.value,
+      note: note.value,
+    });
+    toast("已修改", "ok");
+  });
+}
+
+function deletePosition(p) {
+  if (!confirm("删除这笔交易？删除后不会留在已平仓。")) return;
+  apiWrite("delete_position", { id: p.id })
+    .then(() => toast("已删除", "ok"))
+    .catch((e) => toast("删除失败：" + e.message, "err"));
+}
+
+function closePosition(p, currentPrice) {
+  const price = input("number", currentPrice === null ? "" : Number(currentPrice).toFixed(4));
+  const date = input("date", todayStr());
+  const box = el("div");
+  box.append(
+    field("卖出价", price),
+    field("卖出日期", date)
+  );
+  openModal("平仓：" + targetName(p.code) + "（整笔）", box, async () => {
+    await apiWrite("close_position", {
+      id: p.id,
+      sell_price: Number(price.value),
+      sell_date: date.value,
+    });
+    toast("已平仓，移到「已平仓」留档", "ok");
+  });
+}
+
+async function refreshPrices() {
+  const btn = $("btn-refresh");
+  btn.disabled = true;
+  try {
+    const data = await apiGet("/refresh");
+    state.prices = data.prices || {};
+    state.liveAt = data.at || new Date().toISOString();
+    render();
+    toast("行情已刷新" + (data.cached ? "（60 秒内缓存）" : ""), "ok");
+  } catch (e) {
+    toast("刷新失败：" + e.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 加载
+// ---------------------------------------------------------------------------
+
+async function loadAll() {
+  const base = apiBase();
+  if (!base) {
+    toast("接口地址还没配置：先把 FC_API_BASE 换成函数 HTTP 地址。", "warn");
+    render();
+    return;
+  }
+  const results = await Promise.all([
+    apiGet("/portfolio"),
+    apiGet("/snapshot").catch(() => ({ ok: false, reason: "no_snapshot" })),
+    apiGet("/config").catch(() => ({ ok: false, targets: [] })),
+  ]);
+  state.portfolio = results[0].portfolio;
+  state.sha = results[0].sha;
+  if (results[1] && results[1].ok) {
+    state.snapshot = results[1].snapshot;
+    state.snapshotAt = results[1].snapshot.generated_at;
+    state.prices = results[1].snapshot.prices || {};
+  } else {
+    state.snapshot = null;
+    state.snapshotAt = null;
+    state.prices = {};
+  }
+  state.targets = (results[2] && results[2].targets) || [];
+  state.liveAt = null;
+  render();
+}
+
+$("btn-add-position").addEventListener("click", () => {
+  try { addPosition(); } catch (e) { toast(e.message, "err"); }
+});
+$("btn-add-account").addEventListener("click", addAccount);
+$("btn-closed").addEventListener("click", () => {
+  $("closed-panel").classList.toggle("hidden");
+});
+$("btn-refresh").addEventListener("click", refreshPrices);
+
+(function init() {
+  const saved = localStorage.getItem(PWD_KEY);
+  if (saved) $("password").value = saved;
+  loadAll().catch((e) => toast("加载失败：" + e.message, "err"));
+})();
+</script>
+</body>
+</html>
