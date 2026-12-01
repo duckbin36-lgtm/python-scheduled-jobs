@@ -1,5 +1,5 @@
 {
-  "next_id": 5,
+  "next_id": 6,
   "accounts": [
     {
       "id": "a3",
@@ -10,6 +10,16 @@
       "name": "账户T"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "id": "p5",
+      "account": "a3",
+      "code": "513020",
+      "price": 5000.0,
+      "amount": 0.842,
+      "date": "2026-10-19",
+      "note": ""
+    }
+  ],
   "closed": []
 }
