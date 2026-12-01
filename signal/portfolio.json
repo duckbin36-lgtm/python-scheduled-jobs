@@ -1,11 +1,21 @@
 {
-  "next_id": 2,
+  "next_id": 3,
   "accounts": [
     {
       "id": "a1",
       "name": "测试账户"
     }
   ],
-  "positions": [],
+  "positions": [
+    {
+      "id": "p2",
+      "account": "a1",
+      "code": "513020",
+      "price": 0.734,
+      "amount": 10000.0,
+      "date": "2026-12-01",
+      "note": ""
+    }
+  ],
   "closed": []
 }
