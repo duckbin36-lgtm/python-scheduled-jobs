@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-01T19:35:39+08:00",
+  "generated_at": "2026-12-01T19:35:48+08:00",
   "source": "manual",
   "prices": {
     "513020": 0.734,
@@ -41,19 +41,6 @@
       "pnl_pct": -0.54,
       "pnl_amount": -27.0,
       "date": "2026-12-01"
-    },
-    {
-      "id": "p9",
-      "account": "a8",
-      "code": "513020",
-      "name": "港股科技ETF",
-      "buy_price": 0.74,
-      "amount": 10000.0,
-      "current": 0.734,
-      "pnl_pct": -0.81,
-      "pnl_amount": -81.0,
-      "date": "2026-12-01"
     }
-  ],
-  "trigger": "ops-verify"
+  ]
 }
