@@ -2,31 +2,31 @@
   "targets": [
     {
       "code": "513020",
-      "name": "????ETF",
+      "name": "港股科技ETF",
       "anchor": 0.748,
       "anchor_date": "2026-11-30",
       "direction": "both",
-      "trigger_pct": 8,
+      "trigger_pct": 8.0,
       "pullback_pct": 1.5
     },
     {
       "code": "601899",
-      "name": "????",
+      "name": "紫金矿业",
       "anchor": 23.88,
       "anchor_date": "2026-11-19",
       "direction": "both",
-      "trigger_pct": 8,
+      "trigger_pct": 8.0,
       "pullback_pct": 1.5
     },
     {
       "code": "159928",
-      "name": "??ETF",
+      "name": "消费ETF",
       "anchor": 0.687,
       "anchor_date": "2026-11-27",
       "direction": "both",
-      "trigger_pct": 5,
-      "pullback_pct": 1
+      "trigger_pct": 5.0,
+      "pullback_pct": 1.0
     }
   ],
-  "updated_at": "2026-12-01T14:27:58+08:00"
+  "updated_at": "2026-12-01T14:35:00+08:00"
 }
