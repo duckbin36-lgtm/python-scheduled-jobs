@@ -117,7 +117,6 @@
     <h1>网格监控</h1>
     <div class="meta">
       <span id="snap-time">快照：读取中…</span>
-      <span id="live-time"></span>
     </div>
   </header>
 
@@ -140,7 +139,8 @@
   </section>
 
   <footer>
-    盈亏% =（现价 − 买入价）/ 买入价；约赚 = 金额 × 盈亏%。默认显示 14:00 快照价，点「刷新行情」用现场价，不写仓库。
+    盈亏% =（现价 − 买入价）/ 买入价；约赚 = 金额 × 盈亏%。默认显示最近一次快照价。
+    点「刷新行情」会现场抓一次价并<b>保存</b>到仓库，之后打开任何页面（含只读分享页）看到的都是这一次的价格，直到下次刷新或次日 14:00。
     所有写操作都要密码；同一笔交易卖出即整笔平仓，不会卖一半。
   </footer>
 </main>
@@ -170,7 +170,6 @@ const state = {
   targets: [],
   prices: {},
   snapshotAt: null,
-  liveAt: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -289,8 +288,10 @@ async function apiWrite(op, payload) {
 
 function render() {
   const snapAt = state.snapshotAt ? fmtTime(state.snapshotAt) : "暂无快照";
-  $("snap-time").textContent = "快照：" + snapAt;
-  $("live-time").textContent = state.liveAt ? "行情：" + fmtTime(state.liveAt) + "（刷新）" : "";
+  const label = state.snapshot
+    ? (state.snapshot.source === "manual" ? "手动刷新" : "每日 14:00")
+    : "";
+  $("snap-time").textContent = "快照：" + snapAt + (label ? "（" + label + "）" : "");
 
   const grid = $("grid");
   grid.textContent = "";
@@ -607,19 +608,53 @@ function closePosition(p, currentPrice) {
   });
 }
 
+const REFRESH_REASON = {
+  no_positions: "还没有持仓，不用刷新",
+  no_portfolio: "还没有账户和交易",
+  conflict: "快照刚被别处改过，请再点一次",
+};
+
+function applySnapshot(snap) {
+  state.snapshot = snap || null;
+  state.snapshotAt = snap ? snap.generated_at : null;
+  state.prices = (snap && snap.prices) || {};
+}
+
 async function refreshPrices() {
   const btn = $("btn-refresh");
+  const base = apiBase();
+  if (!base) { toast("接口地址还没配置（FC_API_BASE）", "err"); return; }
+  const password = $("password").value;
+  if (!password) {
+    toast("刷新行情会保存数据，需要先填密码", "warn");
+    $("password").focus();
+    return;
+  }
   btn.disabled = true;
+  btn.textContent = "刷新中…";
   try {
-    const data = await apiGet("/refresh");
-    state.prices = data.prices || {};
-    state.liveAt = data.at || new Date().toISOString();
+    const res = await fetch(base + "/refresh", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: password, trigger: "页面手动刷新" }),
+    });
+    const data = await readJson(res);
+    if (res.status === 401) throw new Error("密码不正确");
+    if (res.status === 503) throw new Error("函数没配密码（CONFIG_PASSWORD）");
+    if (!res.ok || !data.ok) {
+      const reason = REFRESH_REASON[data.reason];
+      throw new Error(reason || data.error || ("HTTP " + res.status));
+    }
+    if ($("remember").checked) localStorage.setItem(PWD_KEY, password);
+    else localStorage.removeItem(PWD_KEY);
+    applySnapshot(data.snapshot);
     render();
-    toast("行情已刷新" + (data.cached ? "（60 秒内缓存）" : ""), "ok");
+    toast("行情已刷新并存档：之后打开页面看到的就是这次价格", "ok");
   } catch (e) {
     toast("刷新失败：" + e.message, "err");
   } finally {
     btn.disabled = false;
+    btn.textContent = "刷新行情";
   }
 }
 
@@ -642,16 +677,11 @@ async function loadAll() {
   state.portfolio = results[0].portfolio;
   state.sha = results[0].sha;
   if (results[1] && results[1].ok) {
-    state.snapshot = results[1].snapshot;
-    state.snapshotAt = results[1].snapshot.generated_at;
-    state.prices = results[1].snapshot.prices || {};
+    applySnapshot(results[1].snapshot);
   } else {
-    state.snapshot = null;
-    state.snapshotAt = null;
-    state.prices = {};
+    applySnapshot(null);
   }
   state.targets = (results[2] && results[2].targets) || [];
-  state.liveAt = null;
   render();
 }
 
