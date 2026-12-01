@@ -49,8 +49,10 @@
   .trade-line{display:flex;flex-wrap:wrap;gap:2px 0;align-items:center;font-size:12px;color:var(--ink2);}
   .trade-line .sep{color:var(--muted);margin:0 5px;}
   .trade-line .pnl{font-weight:600;}
-  .trade-ops{display:flex;gap:4px;margin-left:auto;}
-  .trade-ops button{padding:2px 7px;font-size:11px;}
+  .trade-actions{display:flex;align-items:center;gap:4px;margin-left:auto;}
+  .trade-buttons{display:flex;flex-wrap:nowrap;gap:4px;}
+  .trade-buttons button{flex:0 0 auto;padding:2px 7px;font-size:11px;}
+  .trade-date-sm{display:none;}
   /* 已平仓：也按账户分块 */
   .closed-account{padding:10px 13px;border-top:1px solid #f1f5f9;}
   .closed-account:first-child{border-top:none;}
@@ -89,6 +91,24 @@
   .field input,.field select,.field textarea{width:100%}
   .modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
   footer{margin-top:18px;color:var(--muted);font-size:12px;line-height:1.7}
+  /* 窄屏（手机）：交易行拆两行，按钮不换行；品种/账户标题不溢出 */
+  @media (max-width: 640px){
+    .card-head{flex-wrap:nowrap;}
+    .card-head h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto;}
+    .card-head h2 .count{white-space:nowrap;}
+    .card-head .muted{display:none;}
+    .card-head button{flex:0 0 auto;white-space:nowrap;}
+    .symbol-head{flex-wrap:nowrap;}
+    .symbol-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto;}
+    .symbol-price{flex:0 0 auto;}
+    .trade-row{display:block;padding:6px 0 0 12px;}
+    .trade-line{flex-wrap:wrap;}
+    .trade-line .trade-date{display:none;}
+    .trade-actions{margin-top:4px;}
+    .trade-date-sm{display:inline;font-size:12px;color:var(--muted);}
+    .trade-buttons{margin-left:auto;}
+    .trade-buttons button{padding:3px 8px;font-size:11px;white-space:nowrap;}
+  }
 </style>
 </head>
 <body>
@@ -345,9 +365,11 @@ function accountBlock(acc, rows) {
       line.appendChild(el("span", "sep", "·"));
       line.appendChild(el("span", "pnl " + pnlClass(pct), "约赚 " + fmtMoney(gain)));
       line.appendChild(el("span", "sep", "·"));
-      line.appendChild(el("span", "", p.date || "—"));
+      line.appendChild(el("span", "trade-date", p.date || "—"));
 
-      const ops = el("span", "trade-ops");
+      const actions = el("div", "trade-actions");
+      actions.appendChild(el("span", "trade-date-sm", p.date || "—"));
+      const buttons = el("span", "trade-buttons");
       const sell = el("button", "mini", "卖出");
       sell.type = "button";
       sell.addEventListener("click", () => closePosition(p, hasPrice ? Number(cur) : null));
@@ -357,9 +379,10 @@ function accountBlock(acc, rows) {
       const del = el("button", "mini danger", "删");
       del.type = "button";
       del.addEventListener("click", () => deletePosition(p));
-      ops.append(sell, edit, del);
+      buttons.append(sell, edit, del);
+      actions.appendChild(buttons);
 
-      row.append(line, ops);
+      row.append(line, actions);
       block.appendChild(row);
     }
     list.appendChild(block);
