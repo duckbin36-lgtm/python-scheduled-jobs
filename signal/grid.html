@@ -32,6 +32,8 @@
   button.ghost:hover,a.btn:hover{background:#f8fafc}
   button.mini{padding:4px 8px;font-size:12px;border-radius:6px}
   button.danger{color:var(--err);border-color:#fecaca}
+  button.danger-solid{background:var(--err);border-color:var(--err);color:#fff;font-weight:600}
+  button.danger-solid:hover{background:#991b1b}
   button:disabled{opacity:.5;cursor:not-allowed}
   .card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:14px;overflow:hidden;}
   .card-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:11px 13px;border-bottom:1px solid var(--line);}
@@ -86,6 +88,8 @@
   .modal.hidden,.hidden{display:none}
   .modal-card{background:#fff;border-radius:14px;max-width:440px;width:100%;max-height:88vh;overflow:auto;padding:16px;}
   .modal-card h2{margin:0 0 12px;font-size:16px}
+  .modal-card.confirm-card{max-width:400px}
+  .confirm-text{font-size:13px;color:var(--ink2);line-height:1.75;white-space:pre-wrap;word-break:break-word}
   .field{margin-bottom:10px}
   .field label{display:block;font-size:12px;color:var(--ink2);margin-bottom:4px}
   .field input,.field select,.field textarea{width:100%}
@@ -152,6 +156,17 @@
     <div class="modal-actions">
       <button id="modal-cancel" type="button">取消</button>
       <button id="modal-ok" class="primary" type="button">确定</button>
+    </div>
+  </div>
+</div>
+
+<div id="confirm-modal" class="modal hidden">
+  <div class="modal-card confirm-card">
+    <h2 id="confirm-title">请确认</h2>
+    <div id="confirm-text" class="confirm-text"></div>
+    <div class="modal-actions">
+      <button id="confirm-cancel" type="button">取消</button>
+      <button id="confirm-ok" class="danger-solid" type="button">确认</button>
     </div>
   </div>
 </div>
@@ -455,12 +470,49 @@ $("modal-ok").addEventListener("click", async () => {
   if (!modalSubmit) return;
   $("modal-ok").disabled = true;
   try {
-    await modalSubmit();
+    const keepOpen = await modalSubmit();
+    if (keepOpen === KEEP_OPEN) return;      // 用户在二次确认里点了取消：保留表单
     closeModal();
   } catch (e) {
     toast("操作失败：" + e.message, "err");
   } finally {
     $("modal-ok").disabled = false;
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 二次确认（破坏性操作：删除交易 / 删除账户 / 卖出平仓）
+// 用页面内弹窗，不用浏览器原生 confirm（手机上体验差）
+// ---------------------------------------------------------------------------
+
+const KEEP_OPEN = "keep-open";
+const confirmHandlers = [];
+
+function askConfirm(title, text, okLabel) {
+  return new Promise((resolve) => {
+    $("confirm-title").textContent = title || "请确认";
+    $("confirm-text").textContent = text || "";
+    $("confirm-ok").textContent = okLabel || "确认";
+    $("confirm-modal").classList.remove("hidden");
+    confirmHandlers.push(resolve);
+    $("confirm-ok").focus();
+  });
+}
+
+function settleConfirm(ok) {
+  $("confirm-modal").classList.add("hidden");
+  const resolve = confirmHandlers.pop();
+  if (resolve) resolve(ok === true);
+}
+
+$("confirm-cancel").addEventListener("click", () => settleConfirm(false));
+$("confirm-ok").addEventListener("click", () => settleConfirm(true));
+$("confirm-modal").addEventListener("click", (e) => {
+  if (e.target === $("confirm-modal")) settleConfirm(false);   // 点遮罩 = 取消
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("confirm-modal").classList.contains("hidden")) {
+    settleConfirm(false);
   }
 });
 
@@ -546,11 +598,23 @@ function renameAccount(acc) {
   });
 }
 
-function deleteAccount(acc) {
-  if (!confirm("删除账户「" + (acc.name || acc.id) + "」？只有没有交易记录的账户能删。")) return;
-  apiWrite("delete_account", { id: acc.id })
-    .then(() => toast("已删除账户", "ok"))
-    .catch((e) => toast("删除失败：" + e.message, "err"));
+async function deleteAccount(acc) {
+  const holds = (state.portfolio.positions || []).filter((p) => p.account === acc.id).length;
+  const closed = (state.portfolio.closed || []).filter((p) => p.account === acc.id).length;
+  const detail = (holds || closed)
+    ? "该账户下还有 " + (holds ? holds + " 笔持仓" : "")
+      + (holds && closed ? "、" : "") + (closed ? closed + " 笔已平仓" : "")
+      + "；有交易记录的账户不能删除。"
+    : "该账户下没有持仓，删除后不可恢复。";
+  const ok = await askConfirm("删除账户",
+    "确认删除账户「" + (acc.name || acc.id) + "」？\n" + detail, "确认删除");
+  if (!ok) return;
+  try {
+    await apiWrite("delete_account", { id: acc.id });
+    toast("已删除账户", "ok");
+  } catch (e) {
+    toast("删除失败：" + e.message, "err");
+  }
 }
 
 function editPosition(p) {
@@ -583,11 +647,18 @@ function editPosition(p) {
   });
 }
 
-function deletePosition(p) {
-  if (!confirm("删除这笔交易？删除后不会留在已平仓。")) return;
-  apiWrite("delete_position", { id: p.id })
-    .then(() => toast("已删除", "ok"))
-    .catch((e) => toast("删除失败：" + e.message, "err"));
+async function deletePosition(p) {
+  const text = "确认删除 " + accountName(p.account) + " 里的 "
+    + targetName(p.code) + "（" + p.code + "）买入记录？\n"
+    + "买入 " + fmtNum(p.price, 4) + " · 金额 " + fmtMoney(p.amount)
+    + " · " + (p.date || "—") + "\n删除后不会留在已平仓，不可恢复。";
+  if (!(await askConfirm("删除这笔交易", text, "确认删除"))) return;
+  try {
+    await apiWrite("delete_position", { id: p.id });
+    toast("已删除", "ok");
+  } catch (e) {
+    toast("删除失败：" + e.message, "err");
+  }
 }
 
 function closePosition(p, currentPrice) {
@@ -599,9 +670,18 @@ function closePosition(p, currentPrice) {
     field("卖出日期", date)
   );
   openModal("平仓：" + targetName(p.code) + "（整笔）", box, async () => {
+    const sellPrice = Number(price.value);
+    if (!(sellPrice > 0)) throw new Error("卖出价必须是正数");
+    const ok = await askConfirm("卖出平仓",
+      "确认卖出 " + targetName(p.code) + "（" + p.code + "）？\n"
+      + "按 " + fmtNum(sellPrice, 4) + " 元平仓后，"
+      + accountName(p.account) + " 的这笔（买入 " + fmtNum(p.price, 4)
+      + " · 金额 " + fmtMoney(p.amount) + "）移入已平仓，持仓里不再显示。",
+      "确认卖出");
+    if (!ok) return KEEP_OPEN;             // 取消确认：回到表单，不改卖出价
     await apiWrite("close_position", {
       id: p.id,
-      sell_price: Number(price.value),
+      sell_price: sellPrice,
       sell_date: date.value,
     });
     toast("已平仓，移到「已平仓」留档", "ok");
