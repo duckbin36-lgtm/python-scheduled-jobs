@@ -6,7 +6,7 @@
       "anchor": 0.748,
       "anchor_date": "2026-11-30",
       "direction": "both",
-      "trigger_pct": 8.0,
+      "trigger_pct": 8,
       "pullback_pct": 1.5
     },
     {
@@ -15,7 +15,7 @@
       "anchor": 23.88,
       "anchor_date": "2026-11-19",
       "direction": "both",
-      "trigger_pct": 8.0,
+      "trigger_pct": 8,
       "pullback_pct": 1.5
     },
     {
@@ -24,9 +24,18 @@
       "anchor": 0.687,
       "anchor_date": "2026-11-27",
       "direction": "both",
-      "trigger_pct": 5.0,
-      "pullback_pct": 1.0
+      "trigger_pct": 5,
+      "pullback_pct": 1
+    },
+    {
+      "code": "159952",
+      "name": "创业板ETF",
+      "anchor": 1.609,
+      "anchor_date": "2026-10-28",
+      "direction": "both",
+      "trigger_pct": 8,
+      "pullback_pct": 1.8
     }
   ],
-  "updated_at": "2026-12-01T14:35:00+08:00"
+  "updated_at": "2026-12-02T10:05:36+08:00"
 }
