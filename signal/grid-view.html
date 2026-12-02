@@ -156,9 +156,15 @@ function toast(text, kind) {
   box.className = text ? "show " + (kind || "warn") : "";
 }
 
-function fmtNum(v, digits) {
+// 价格小数位按品种：ETF/LOF（15/16/50/51/56/58 开头）3 位，股票（60/00/30/68）2 位
+function priceDigits(code) {
+  const c = String(code || "");
+  return /^(15|16|50|51|56|58)/.test(c) ? 3 : 2;
+}
+
+function fmtPrice(code, v) {
   if (v === null || v === undefined || isNaN(Number(v))) return "—";
-  return Number(v).toFixed(digits === undefined ? 3 : digits);
+  return Number(v).toFixed(priceDigits(code));
 }
 
 function fmtMoney(v) {
@@ -347,7 +353,7 @@ function accountBlock(acc, rows) {
     head2.appendChild(el("div", "symbol-name",
       targetName(group.code) + " (" + group.code + ")"));
     const tail = el("div", "symbol-tail");
-    tail.appendChild(el("span", "symbol-price", hasPrice ? fmtNum(cur, 4) : "—"));
+    tail.appendChild(el("span", "symbol-price", hasPrice ? fmtPrice(group.code, cur) : "—"));
     tail.appendChild(investFloatNode(groupStats(group.items),
       { items: group.items.length, invest: "合计" }));
     head2.appendChild(tail);
@@ -357,11 +363,11 @@ function accountBlock(acc, rows) {
       const pct = hasPrice ? (Number(cur) - Number(p.price)) / Number(p.price) * 100 : null;
       const row = el("div", "trade-row");
       const line = el("div", "trade-line");
-      line.appendChild(el("span", "", "买入 " + fmtNum(p.price, 4)));
+      line.appendChild(el("span", "", "价 " + fmtPrice(p.code, p.price)));
       line.appendChild(el("span", "sep", "·"));
-      line.appendChild(el("span", "pnl " + pnlClass(pct), "盈亏 " + fmtPct(pct)));
+      line.appendChild(el("span", "pnl " + pnlClass(pct), "盈 " + fmtPct(pct)));
       line.appendChild(el("span", "sep", "·"));
-      line.appendChild(el("span", "", "金额 " + fmtW(p.amount)));
+      line.appendChild(el("span", "", "额 " + fmtW(p.amount)));
       line.appendChild(el("span", "sep", "·"));
       line.appendChild(el("span", "trade-date", p.date || "—"));
 
@@ -401,11 +407,11 @@ function renderClosed() {
       const block = el("article", "closed-trade");
       const top = el("div", "closed-top");
       top.appendChild(el("div", "closed-name", targetName(p.code) + " (" + p.code + ")"));
-      top.appendChild(el("span", "closed-price", "卖价 " + fmtNum(p.sell_price, 4)));
+      top.appendChild(el("span", "closed-price", "卖价 " + fmtPrice(p.code, p.sell_price)));
       const meta = el("div", "closed-meta");
-      meta.appendChild(el("span", "", "买入 " + fmtNum(p.price, 4)));
+      meta.appendChild(el("span", "", "买入 " + fmtPrice(p.code, p.price)));
       meta.appendChild(el("span", "sep", "·"));
-      meta.appendChild(el("span", "", "卖价 " + fmtNum(p.sell_price, 4)));
+      meta.appendChild(el("span", "", "卖价 " + fmtPrice(p.code, p.sell_price)));
       meta.appendChild(el("span", "sep", "·"));
       meta.appendChild(el("span", "pnl " + pnlClass(p.pnl_pct), "盈亏 " + fmtPct(p.pnl_pct)));
       meta.appendChild(el("span", "sep", "·"));
