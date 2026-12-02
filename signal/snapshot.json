@@ -1,10 +1,11 @@
 {
-  "generated_at": "2026-12-02T10:07:07+08:00",
-  "source": "manual",
+  "generated_at": "2026-12-02T14:00:02+08:00",
+  "source": "daily",
   "prices": {
-    "159952": 1.52,
-    "513020": 0.728,
-    "601899": 24.07
+    "159952": 1.521,
+    "513020": 0.731,
+    "513400": 1.263,
+    "601899": 24.24
   },
   "positions": [
     {
@@ -14,9 +15,9 @@
       "name": "港股科技ETF",
       "buy_price": 0.842,
       "amount": 5000.0,
-      "current": 0.728,
-      "pnl_pct": -13.54,
-      "pnl_amount": -677.0,
+      "current": 0.731,
+      "pnl_pct": -13.18,
+      "pnl_amount": -659.0,
       "date": "2026-10-19"
     },
     {
@@ -26,9 +27,9 @@
       "name": "紫金矿业",
       "buy_price": 23.88,
       "amount": 5000.0,
-      "current": 24.07,
-      "pnl_pct": 0.8,
-      "pnl_amount": 40.0,
+      "current": 24.24,
+      "pnl_pct": 1.51,
+      "pnl_amount": 75.5,
       "date": "2026-11-19"
     },
     {
@@ -38,9 +39,9 @@
       "name": "港股科技ETF",
       "buy_price": 0.738,
       "amount": 5000.0,
-      "current": 0.728,
-      "pnl_pct": -1.36,
-      "pnl_amount": -68.0,
+      "current": 0.731,
+      "pnl_pct": -0.95,
+      "pnl_amount": -47.5,
       "date": "2026-12-01"
     },
     {
@@ -50,9 +51,9 @@
       "name": "创业板ETF",
       "buy_price": 1.609,
       "amount": 8000.0,
-      "current": 1.52,
-      "pnl_pct": -5.53,
-      "pnl_amount": -442.4,
+      "current": 1.521,
+      "pnl_pct": -5.47,
+      "pnl_amount": -437.6,
       "date": "2026-10-28"
     },
     {
@@ -62,11 +63,70 @@
       "name": "创业板ETF",
       "buy_price": 1.571,
       "amount": 8000.0,
-      "current": 1.52,
-      "pnl_pct": -3.25,
-      "pnl_amount": -260.0,
+      "current": 1.521,
+      "pnl_pct": -3.18,
+      "pnl_amount": -254.4,
       "date": "2026-11-11"
+    },
+    {
+      "id": "p12",
+      "account": "a3",
+      "code": "513400",
+      "name": "道琼斯ETF",
+      "buy_price": 1.236,
+      "amount": 10000.0,
+      "current": 1.263,
+      "pnl_pct": 2.18,
+      "pnl_amount": 218.0,
+      "date": "2026-11-24"
+    },
+    {
+      "id": "p13",
+      "account": "a4",
+      "code": "513400",
+      "name": "道琼斯ETF",
+      "buy_price": 1.235,
+      "amount": 30000.0,
+      "current": 1.263,
+      "pnl_pct": 2.27,
+      "pnl_amount": 681.0,
+      "date": "2026-11-24"
+    },
+    {
+      "id": "p14",
+      "account": "a4",
+      "code": "601899",
+      "name": "紫金矿业",
+      "buy_price": 24.3,
+      "amount": 30000.0,
+      "current": 24.24,
+      "pnl_pct": -0.25,
+      "pnl_amount": -75.0,
+      "date": "2026-12-02"
+    },
+    {
+      "id": "p15",
+      "account": "a4",
+      "code": "159952",
+      "name": "创业板ETF",
+      "buy_price": 1.571,
+      "amount": 35000.0,
+      "current": 1.521,
+      "pnl_pct": -3.18,
+      "pnl_amount": -1113.0,
+      "date": "2026-11-11"
+    },
+    {
+      "id": "p16",
+      "account": "a4",
+      "code": "159952",
+      "name": "创业板ETF",
+      "buy_price": 1.705,
+      "amount": 20000.0,
+      "current": 1.521,
+      "pnl_pct": -10.79,
+      "pnl_amount": -2158.0,
+      "date": "2026-10-15"
     }
-  ],
-  "trigger": "页面手动刷新"
+  ]
 }
