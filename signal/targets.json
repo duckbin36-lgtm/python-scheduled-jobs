@@ -39,7 +39,17 @@
       "direction": "both",
       "trigger_pct": 8,
       "pullback_pct": 1.8
+    },
+    {
+      "code": "513400",
+      "name": "道琼斯ETF",
+      "monitor": false,
+      "anchor": null,
+      "anchor_date": null,
+      "direction": "both",
+      "trigger_pct": null,
+      "pullback_pct": null
     }
   ],
-  "updated_at": "2026-12-02T10:53:25+08:00"
+  "updated_at": "2026-12-02T13:02:11+08:00"
 }
