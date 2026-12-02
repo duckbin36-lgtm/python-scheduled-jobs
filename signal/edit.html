@@ -50,6 +50,10 @@
   td input[data-f="anchor_date"]{min-width:118px}
   td select{min-width:96px}
   button.del{color:var(--err);border-color:#fecaca;padding:6px 10px;font-size:12px;white-space:nowrap;}
+  td input:disabled,td select:disabled{opacity:.4;background:#f8fafc;cursor:not-allowed;}
+  tr.no-monitor td{background:#fbfcfe;}
+  td.mon-cell{text-align:center;}
+  td.mon-cell input{width:auto;min-width:0;}
   footer{margin-top:16px;color:var(--muted);font-size:12px;line-height:1.7;}
   @media (max-width:640px){
     .tag{margin-left:0;width:100%;text-align:center}
@@ -84,7 +88,7 @@
     <table id="grid">
       <thead>
         <tr>
-          <th>代码</th><th>名称</th><th>锚价</th><th>锚定日</th>
+          <th>监控</th><th>代码</th><th>名称</th><th>锚价</th><th>锚定日</th>
           <th>方向</th><th>幅度 %</th><th>反转 %</th><th></th>
         </tr>
       </thead>
@@ -93,8 +97,9 @@
   </section>
 
   <footer>
-    代码 6 位数字；锚价、幅度、反转门槛必须大于 0；锚定日格式 YYYY-MM-DD。
-    方向：双向 / 只监控上破 / 只监控下破。保存失败不会清空表单，可以改完再试。
+    代码 6 位数字、名称必填；监控中的品种锚价、幅度、反转门槛必须大于 0，锚定日格式 YYYY-MM-DD。
+    方向：双向 / 只监控上破 / 只监控下破。「监控」不勾的品种只放在目录里记交易，不抓价、不算信号、不进邮件。
+    已有持仓或已平仓记录的品种不能删除，先清理交易。保存失败不会清空表单，可以改完再试。
   </footer>
 </main>
 
@@ -153,9 +158,35 @@ function makeDirection(value) {
   return sel;
 }
 
+function makeCheck(field, checked) {
+  const el = document.createElement("input");
+  el.type = "checkbox";
+  el.dataset.f = field;
+  el.checked = checked !== false;
+  return el;
+}
+
+const MONITOR_FIELDS = ["anchor", "anchor_date", "direction", "trigger_pct", "pullback_pct"];
+
+function applyMonitorState(tr) {
+  const box = tr.querySelector('[data-f="monitor"]');
+  const on = !!(box && box.checked);
+  MONITOR_FIELDS.forEach((f) => {
+    const node = tr.querySelector('[data-f="' + f + '"]');
+    if (node) {
+      node.disabled = !on;
+      node.title = on ? "" : "不监控时不用填（以后勾上再补）";
+    }
+  });
+  tr.classList.toggle("no-monitor", !on);
+}
+
 function addRow(t) {
   t = t || {};
   const tr = document.createElement("tr");
+  const monCell = cell(makeCheck("monitor", t.monitor));
+  monCell.className = "mon-cell";
+  tr.appendChild(monCell);
   tr.appendChild(cell(makeInput("code", t.code, { placeholder: "6位代码", maxlength: 6 })));
   tr.appendChild(cell(makeInput("name", t.name, { placeholder: "名称" })));
   tr.appendChild(cell(makeInput("anchor", t.anchor, { type: "number", placeholder: "0.000" })));
@@ -170,6 +201,8 @@ function addRow(t) {
   del.addEventListener("click", () => tr.remove());
   tr.appendChild(cell(del));
   tbody.appendChild(tr);
+  tr.querySelector('[data-f="monitor"]').addEventListener("change", () => applyMonitorState(tr));
+  applyMonitorState(tr);
 }
 
 function renderRows(targets) {
@@ -183,14 +216,22 @@ function collect() {
       const el = tr.querySelector('[data-f="' + f + '"]');
       return el ? String(el.value || "").trim() : "";
     };
+    const num = (f) => {
+      const s = val(f);
+      if (s === "") return null;
+      const n = Number(s);
+      return isNaN(n) ? null : n;
+    };
+    const box = tr.querySelector('[data-f="monitor"]');
     return {
       code: val("code"),
       name: val("name"),
-      anchor: Number(val("anchor")),
-      anchor_date: val("anchor_date"),
+      monitor: !!(box && box.checked),
+      anchor: num("anchor"),
+      anchor_date: val("anchor_date") || null,
       direction: val("direction") || "both",
-      trigger_pct: Number(val("trigger_pct")),
-      pullback_pct: Number(val("pullback_pct")),
+      trigger_pct: num("trigger_pct"),
+      pullback_pct: num("pullback_pct"),
     };
   });
 }
@@ -204,8 +245,10 @@ function validate(targets) {
     if (!/^\d{6}$/.test(t.code)) return row + "代码必须是 6 位数字";
     if (seen.has(t.code)) return row + "代码 " + t.code + " 重复";
     seen.add(t.code);
+    if (!t.name) return row + "名称不能为空";
+    if (!t.monitor) continue;                 // 只记交易：不要求锚价那几项
     if (!(t.anchor > 0)) return row + "锚价必须大于 0";
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(t.anchor_date)) return row + "锚定日格式应为 YYYY-MM-DD";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(t.anchor_date || "")) return row + "锚定日格式应为 YYYY-MM-DD";
     if (!(t.trigger_pct > 0)) return row + "幅度必须大于 0";
     if (!(t.pullback_pct > 0)) return row + "反转门槛必须大于 0";
   }
@@ -230,9 +273,11 @@ async function loadConfig() {
     const data = await readJson(res);
     if (!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
     renderRows(data.targets || []);
+    const nAll = (data.targets || []).length;
+    const nMon = (data.targets || []).filter((t) => t.monitor !== false).length;
     if (data.source === "remote") {
       setSource("参数来源：GitHub");
-      setMsg("已读取 " + (data.targets || []).length + " 只标的。", "ok");
+      setMsg("已读取 " + nAll + " 只标的（监控 " + nMon + " 只）。", "ok");
     } else {
       setSource("参数来源：内置默认");
       setMsg("远程参数不可用，当前显示内置默认（" + (data.note || "未知原因") + "）。", "warn");
@@ -279,7 +324,10 @@ async function save() {
       const extra = data.problems && data.problems.length ? "：" + data.problems.join("；") : "";
       throw new Error((data.error || ("HTTP " + res.status)) + extra);
     }
-    setMsg("已保存 " + (data.count || targets.length) + " 只标的，下一交易日 14:00 生效。", "ok");
+    const nMon = typeof data.monitored === "number"
+      ? data.monitored : targets.filter((t) => t.monitor).length;
+    setMsg("已保存 " + (data.count || targets.length) + " 只标的（监控 "
+      + nMon + " 只），下一交易日 14:00 生效。", "ok");
     setSource("参数来源：GitHub（刚更新）");
   } catch (e) {
     setMsg("保存失败：" + e.message + "（表单未清空，可重试）", "err");
