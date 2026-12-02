@@ -55,14 +55,24 @@
   .symbol-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;justify-content:space-between;}
   .symbol-name{font-size:14px;font-weight:600;}
   .symbol-price{font-variant-numeric:tabular-nums;font-weight:600;font-size:14px;}
-  .trade-row{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:5px 0 0 12px;}
-  .trade-line{display:flex;flex-wrap:wrap;gap:2px 0;align-items:center;font-size:12px;color:var(--ink2);}
+  .trade-row{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center;padding:6px 0 0 12px;
+    cursor:pointer;border-radius:8px;-webkit-tap-highlight-color:transparent;}
+  .trade-row:hover{background:#f8fafc;}
+  .trade-row.open{background:#f1f5f9;}
+  .trade-line{display:flex;flex-wrap:wrap;gap:2px 0;align-items:center;font-size:12px;color:var(--ink2);flex:1 1 auto;min-width:0;}
   .trade-line .sep{color:var(--muted);margin:0 5px;}
   .trade-line .pnl{font-weight:600;}
-  .trade-actions{display:flex;align-items:center;gap:4px;margin-left:auto;}
+  /* 操作条默认折叠：点行才展开，收起时不占高度也不可点 */
+  .trade-caret{flex:0 0 auto;color:var(--muted);font-size:11px;padding:2px 4px;
+    transition:transform .15s ease;}
+  .trade-row.open .trade-caret{transform:rotate(180deg);}
+  .trade-actions{display:flex;flex-wrap:nowrap;justify-content:flex-end;gap:6px;
+    flex:1 1 100%;max-height:0;opacity:0;overflow:hidden;
+    transition:max-height .18s ease,opacity .15s ease;}
+  .trade-row.open .trade-actions{max-height:64px;opacity:1;padding:4px 0 3px;}
   .trade-buttons{display:flex;flex-wrap:nowrap;gap:4px;}
-  .trade-buttons button{flex:0 0 auto;padding:2px 7px;font-size:11px;}
-  .trade-date-sm{display:none;}
+  .trade-buttons button{flex:0 0 auto;padding:3px 9px;font-size:11px;}
+  .trade-actions .hint{margin-right:auto;font-size:11px;color:var(--muted);align-self:center;}
   /* 已平仓：也按账户分块 */
   .closed-account{padding:10px 13px;border-top:1px solid #f1f5f9;}
   .closed-account:first-child{border-top:none;}
@@ -115,13 +125,12 @@
     .symbol-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto;}
     .symbol-tail{flex:1 1 100%;justify-content:flex-end;}
     .symbol-price{flex:0 0 auto;}
-    .trade-row{display:block;padding:6px 0 0 12px;}
-    .trade-line{flex-wrap:wrap;}
-    .trade-line .trade-date{display:none;}
-    .trade-actions{margin-top:4px;}
-    .trade-date-sm{display:inline;font-size:12px;color:var(--muted);}
+    .trade-row{display:flex;padding:6px 0 0 8px;}
+    .trade-line{flex-wrap:wrap;flex:1 1 auto;}
+    .trade-caret{align-self:flex-start;padding-top:1px;}
+    .trade-actions{flex:1 1 100%;}
     .trade-buttons{margin-left:auto;}
-    .trade-buttons button{padding:3px 8px;font-size:11px;white-space:nowrap;}
+    .trade-buttons button{padding:4px 10px;font-size:12px;white-space:nowrap;}
   }
 </style>
 </head>
@@ -398,7 +407,22 @@ async function apiWrite(op, payload) {
 // 渲染
 // ---------------------------------------------------------------------------
 
+// 交易行：默认只显示信息，点行展开卖出/修改/删除，同一时间只展开一行
+let openRow = null;
+
+function toggleRow(row) {
+  const willOpen = !row.classList.contains("open");
+  if (openRow && openRow !== row) {
+    openRow.classList.remove("open");
+    openRow.setAttribute("aria-expanded", "false");
+  }
+  row.classList.toggle("open", willOpen);
+  row.setAttribute("aria-expanded", willOpen ? "true" : "false");
+  openRow = willOpen ? row : null;
+}
+
 function render() {
+  openRow = null;                       // 每次重绘都从折叠状态开始
   const snapAt = state.snapshotAt ? fmtTime(state.snapshotAt) : "暂无快照";
   const label = state.snapshot
     ? (state.snapshot.source === "manual" ? "手动刷新" : "每日 14:00")
@@ -488,7 +512,6 @@ function accountBlock(acc, rows) {
       line.appendChild(el("span", "trade-date", p.date || "—"));
 
       const actions = el("div", "trade-actions");
-      actions.appendChild(el("span", "trade-date-sm", p.date || "—"));
       const buttons = el("span", "trade-buttons");
       const sell = el("button", "mini", "卖出");
       sell.type = "button";
@@ -502,7 +525,20 @@ function accountBlock(acc, rows) {
       buttons.append(sell, edit, del);
       actions.appendChild(buttons);
 
-      row.append(line, actions);
+      const caret = el("span", "trade-caret", "▾");
+      row.append(line, caret, actions);
+      row.tabIndex = 0;
+      row.setAttribute("aria-expanded", "false");
+      row.addEventListener("click", (e) => {
+        if (e.target.closest("button")) return;   // 点操作按钮不折叠
+        toggleRow(row);
+      });
+      row.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          toggleRow(row);
+        }
+      });
       block.appendChild(row);
     }
     list.appendChild(block);
