@@ -35,7 +35,12 @@
       "direction": "both",
       "trigger_pct": 8,
       "pullback_pct": 1.8
+    },
+    {
+      "code": "588000",
+      "name": "科创50ETF",
+      "monitor": false
     }
   ],
-  "updated_at": "2026-12-02T10:05:36+08:00"
+  "updated_at": "2026-12-02T10:44:07+08:00"
 }
