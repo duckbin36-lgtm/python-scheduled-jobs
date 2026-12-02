@@ -40,6 +40,14 @@
   .card-head h2{margin:0;font-size:15px;}
   .card-head h2 .count{font-size:12px;color:var(--muted);font-weight:400;margin-left:4px;}
   .card-head .muted{margin-right:auto}
+  /* 汇总小计：账户 / 品种 / 已平仓 */
+  .sum{font-size:12px;color:var(--ink2);display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:0 4px;}
+  .sum .sep{color:var(--muted);}
+  .sum .pnl{font-weight:600;}
+  .sum .note{font-size:11px;color:var(--muted);}
+  .account-sum{margin-left:auto;}
+  .symbol-tail{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;justify-content:flex-end;}
+  #closed-count{margin-right:auto;}
   /* 持仓：账户 → 品种 → 每笔交易（三层），手机自动换行、不横向滚动 */
   .trade-list{padding:2px 13px;}
   .symbol-block{padding:9px 0;}
@@ -98,13 +106,15 @@
   footer{margin-top:18px;color:var(--muted);font-size:12px;line-height:1.7}
   /* 窄屏（手机）：交易行拆两行，按钮不换行；品种/账户标题不溢出 */
   @media (max-width: 640px){
-    .card-head{flex-wrap:nowrap;}
-    .card-head h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto;}
+    .card-head{flex-wrap:wrap;}
+    .card-head h2{order:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto;}
     .card-head h2 .count{white-space:nowrap;}
     .card-head .muted{display:none;}
-    .card-head button{flex:0 0 auto;white-space:nowrap;}
-    .symbol-head{flex-wrap:nowrap;}
+    .card-head button{order:2;flex:0 0 auto;white-space:nowrap;}
+    .account-sum{order:3;flex:1 1 100%;margin-left:0;margin-top:2px;}
+    .symbol-head{flex-wrap:wrap;}
     .symbol-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto;}
+    .symbol-tail{flex:1 1 100%;justify-content:flex-end;}
     .symbol-price{flex:0 0 auto;}
     .trade-row{display:block;padding:6px 0 0 12px;}
     .trade-line{flex-wrap:wrap;}
@@ -139,7 +149,7 @@
   <main id="grid"></main>
 
   <section id="closed-panel" class="card hidden">
-    <div class="card-head"><h2>已平仓</h2><span class="muted" id="closed-count"></span></div>
+    <div class="card-head"><h2>已平仓</h2><span id="closed-count"></span></div>
     <div id="closed-body"></div>
   </section>
 
@@ -228,6 +238,77 @@ function fmtPct(v) {
 function pnlClass(v) {
   if (v === null || v === undefined || isNaN(Number(v))) return "";
   return Number(v) >= 0 ? "up" : "down";
+}
+
+function fmtSignedMoney(v) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "—";
+  const n = Number(v);
+  return (n >= 0 ? "+" : "-") + "¥" + Math.abs(n).toFixed(2);
+}
+
+function round2(v) {
+  return Math.round((Number(v) + Number.EPSILON) * 100) / 100;
+}
+
+// 一组持仓的投入 / 浮动盈亏；没有现价的笔只计入投入、不计浮动（页面标「部分无价」）
+function groupStats(items) {
+  let invest = 0, pnl = 0, priced = 0, missing = 0;
+  for (const p of items) {
+    const amount = Number(p.amount) || 0;
+    invest += amount;
+    const cur = state.prices[String(p.code)];
+    const buy = Number(p.price);
+    const has = cur !== null && cur !== undefined && !isNaN(Number(cur)) && buy > 0;
+    if (!has) { missing += 1; continue; }
+    const pct = round2((Number(cur) - buy) / buy * 100);
+    pnl += round2(amount * pct / 100);
+    priced += 1;
+  }
+  return {
+    invest: round2(invest),
+    pnl: round2(pnl),
+    pct: invest > 0 ? round2(pnl / invest * 100) : null,
+    priced: priced,
+    missing: missing,
+  };
+}
+
+function sumNode(parts) {
+  const node = el("span", "sum");
+  parts.forEach((part, i) => {
+    if (i) node.appendChild(el("span", "sep", "·"));
+    node.appendChild(el("span", part.cls || "", part.text));
+  });
+  return node;
+}
+
+// 账户小计 lead={invest:"投入"}；品种小计 lead={items:N, invest:"合计"}
+function investFloatNode(st, lead) {
+  const parts = [];
+  if (lead.items) parts.push({ text: lead.items + " 笔" });
+  parts.push({ text: lead.invest + " " + fmtMoney(st.invest) });
+  if (st.priced === 0) {
+    parts.push({ text: "浮动 —" });          // 一笔现价都没有：不显示 0，免得误导
+  } else {
+    parts.push({ text: "浮动 " + fmtSignedMoney(st.pnl) + "（" + fmtPct(st.pct) + "）",
+                 cls: "pnl " + pnlClass(st.pnl) });
+  }
+  const node = sumNode(parts);
+  if (st.priced === 0) node.appendChild(el("span", "note", "（无现价）"));
+  else if (st.missing) node.appendChild(el("span", "note", "（部分无价）"));
+  return node;
+}
+
+// 已平仓统计：共 N 笔 · 累计 +¥X · 胜率 Z%
+function closedSumNode(rows) {
+  const total = round2(rows.reduce((s, p) => s + (Number(p.pnl_amount) || 0), 0));
+  const wins = rows.filter((p) => Number(p.pnl_amount) > 0).length;
+  const rate = Math.round(wins / rows.length * 100);
+  return sumNode([
+    { text: "共 " + rows.length + " 笔" },
+    { text: "累计 " + fmtSignedMoney(total), cls: "pnl " + pnlClass(total) },
+    { text: "胜率 " + rate + "%" },
+  ]);
 }
 
 function fmtTime(iso) {
@@ -347,6 +428,11 @@ function accountBlock(acc, rows) {
   title.appendChild(el("span", "count", "（" + rows.length + " 笔）"));
   head.appendChild(title);
   head.appendChild(el("span", "muted", acc.id));
+  if (rows.length) {
+    const sum = investFloatNode(groupStats(rows), { invest: "投入" });
+    sum.classList.add("account-sum");
+    head.appendChild(sum);
+  }
   const rename = el("button", "mini", "改名");
   rename.type = "button";
   rename.addEventListener("click", () => renameAccount(acc));
@@ -385,7 +471,11 @@ function accountBlock(acc, rows) {
       nameNode.appendChild(el("span", "ro-mark", " · 仅记录"));
     }
     head.appendChild(nameNode);
-    head.appendChild(el("span", "symbol-price", hasPrice ? fmtNum(cur, 4) : "—"));
+    const tail = el("div", "symbol-tail");
+    tail.appendChild(el("span", "symbol-price", hasPrice ? fmtNum(cur, 4) : "—"));
+    tail.appendChild(investFloatNode(groupStats(group.items),
+      { items: group.items.length, invest: "合计" }));
+    head.appendChild(tail);
     block.appendChild(head);
 
     for (const p of group.items) {
@@ -427,7 +517,9 @@ function accountBlock(acc, rows) {
 
 function renderClosed() {
   const rows = state.portfolio.closed || [];
-  $("closed-count").textContent = rows.length ? rows.length + " 笔" : "";
+  const stat = $("closed-count");
+  stat.textContent = "";
+  if (rows.length) stat.appendChild(closedSumNode(rows));
   const box = $("closed-body");
   box.textContent = "";
   if (!rows.length) {
