@@ -347,6 +347,37 @@ function todayStr() {
   return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
 }
 
+// 排序口径：品种按目录顺序（不在目录里的排最后、按代码升序），账户按创建顺序
+function codeIndex(code, targets) {
+  const list = targets || state.targets || [];
+  for (let i = 0; i < list.length; i++) {
+    if (String(list[i].code) === String(code)) return i;
+  }
+  return Number.MAX_SAFE_INTEGER;
+}
+
+function compareCode(a, b, targets) {
+  const ia = codeIndex(a, targets);
+  const ib = codeIndex(b, targets);
+  if (ia !== ib) return ia - ib;
+  return String(a).localeCompare(String(b));
+}
+
+function accountIndex(id, accounts) {
+  const list = accounts || (state.portfolio && state.portfolio.accounts) || [];
+  for (let i = 0; i < list.length; i++) {
+    if (list[i].id === id) return i;
+  }
+  return Number.MAX_SAFE_INTEGER;
+}
+
+function compareAccount(a, b, accounts) {
+  const ia = accountIndex(a, accounts);
+  const ib = accountIndex(b, accounts);
+  if (ia !== ib) return ia - ib;
+  return String(a).localeCompare(String(b));
+}
+
 function targetName(code) {
   const t = state.targets.find((x) => String(x.code) === String(code));
   return t ? (t.name || t.code) : code;
@@ -488,6 +519,7 @@ function accountBlock(acc, rows) {
     }
     groups[index.get(code)].items.push(p);
   }
+  groups.sort((a, b) => compareCode(a.code, b.code));
 
   for (const group of groups) {
     const cur = state.prices[group.code];
@@ -570,7 +602,11 @@ function renderClosed() {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(p);
   }
-  for (const [aid, items] of groups) {
+  // 已平仓区与持仓区同序：账户按创建顺序，账户内品种按目录顺序
+  const ordered = Array.from(groups.keys()).sort((a, b) => compareAccount(a, b));
+  for (const aid of ordered) {
+    const items = groups.get(aid).slice()
+      .sort((x, y) => compareCode(x.code, y.code));
     const sec = el("section", "closed-account");
     sec.appendChild(el("div", "closed-head",
       accountName(aid) + "（" + items.length + " 笔）"));
