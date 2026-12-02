@@ -54,7 +54,6 @@
   .symbol-block + .symbol-block{border-top:1px solid #f1f5f9;}
   .symbol-head{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline;justify-content:space-between;}
   .symbol-name{font-size:14px;font-weight:600;}
-  .ro-mark{font-size:11px;color:var(--muted);font-weight:400;}
   .symbol-price{font-variant-numeric:tabular-nums;font-weight:600;font-size:14px;}
   .trade-row{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:5px 0 0 12px;}
   .trade-line{display:flex;flex-wrap:wrap;gap:2px 0;align-items:center;font-size:12px;color:var(--ink2);}
@@ -338,19 +337,12 @@ function targetName(code) {
   return t ? (t.name || t.code) : code;
 }
 
-// 目录里的品种分两种：监控中的（14:00 算信号）和只记交易的（monitor=false）
-function isMonitoredCode(code) {
-  const t = state.targets.find((x) => String(x.code) === String(code));
-  return t ? t.monitor !== false : true;
-}
-
 function codeOptions() {
   return state.targets.slice().sort((a, b) =>
     String(a.name || a.code).localeCompare(String(b.name || b.code), "zh-Hans-CN")
   ).map((t) => ({
     value: t.code,
-    label: (t.name || t.code) + " (" + t.code + ")"
-      + (t.monitor === false ? " · 仅记录" : ""),
+    label: (t.name || t.code) + " (" + t.code + ")",
   }));
 }
 
@@ -474,9 +466,6 @@ function accountBlock(acc, rows) {
     const head = el("div", "symbol-head");
     const nameNode = el("div", "symbol-name",
       targetName(group.code) + " (" + group.code + ")");
-    if (!isMonitoredCode(group.code)) {
-      nameNode.appendChild(el("span", "ro-mark", " · 仅记录"));
-    }
     head.appendChild(nameNode);
     const tail = el("div", "symbol-tail");
     tail.appendChild(el("span", "symbol-price", hasPrice ? fmtNum(cur, 4) : "—"));
