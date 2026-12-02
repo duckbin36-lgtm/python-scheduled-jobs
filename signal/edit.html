@@ -47,7 +47,8 @@
   td input[data-f="code"]{min-width:78px}
   td input[data-f="name"]{min-width:110px}
   td input[data-f="anchor"]{min-width:82px}
-  td input[data-f="anchor_date"]{min-width:118px}
+  td input[data-f="anchor_date"]{min-width:140px}
+  td input[type="date"]{min-height:34px;}
   td select{min-width:96px}
   button.del{color:var(--err);border-color:#fecaca;padding:6px 10px;font-size:12px;white-space:nowrap;}
   td input:disabled,td select:disabled{opacity:.4;background:#f8fafc;cursor:not-allowed;}
@@ -145,7 +146,6 @@ function makeInput(field, value, opts) {
   if (el.type === "number") { el.step = "any"; el.min = "0"; el.inputMode = "decimal"; }
   return el;
 }
-
 function makeDirection(value) {
   const sel = document.createElement("select");
   sel.dataset.f = "direction";
@@ -190,7 +190,7 @@ function addRow(t) {
   tr.appendChild(cell(makeInput("code", t.code, { placeholder: "6位代码", maxlength: 6 })));
   tr.appendChild(cell(makeInput("name", t.name, { placeholder: "名称" })));
   tr.appendChild(cell(makeInput("anchor", t.anchor, { type: "number", placeholder: "0.000" })));
-  tr.appendChild(cell(makeInput("anchor_date", t.anchor_date, { placeholder: "2026-01-01" })));
+  tr.appendChild(cell(makeInput("anchor_date", t.anchor_date, { type: "date" })));
   tr.appendChild(cell(makeDirection(t.direction)));
   tr.appendChild(cell(makeInput("trigger_pct", t.trigger_pct, { type: "number", placeholder: "8" })));
   tr.appendChild(cell(makeInput("pullback_pct", t.pullback_pct, { type: "number", placeholder: "1.5" })));
@@ -248,7 +248,8 @@ function validate(targets) {
     if (!t.name) return row + "名称不能为空";
     if (!t.monitor) continue;                 // 只记交易：不要求锚价那几项
     if (!(t.anchor > 0)) return row + "锚价必须大于 0";
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(t.anchor_date || "")) return row + "锚定日格式应为 YYYY-MM-DD";
+    if (!t.anchor_date) return row + "锚定日不能为空";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(t.anchor_date)) return row + "锚定日格式应为 YYYY-MM-DD";
     if (!(t.trigger_pct > 0)) return row + "幅度必须大于 0";
     if (!(t.pullback_pct > 0)) return row + "反转门槛必须大于 0";
   }
