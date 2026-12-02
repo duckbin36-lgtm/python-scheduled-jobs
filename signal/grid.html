@@ -229,6 +229,13 @@ function fmtMoney(v) {
   return "¥" + Number(v).toFixed(2);
 }
 
+// 金额统一用 w（万）、保留一位小数：单笔金额、账户投入、品种合计、已平仓累计
+function fmtW(v, signed) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "—";
+  const s = (Number(v) / 10000).toFixed(1) + "w";
+  return (signed && Number(v) > 0) ? "+" + s : s;
+}
+
 function fmtPct(v) {
   if (v === null || v === undefined || isNaN(Number(v))) return "—";
   const n = Number(v);
@@ -286,7 +293,7 @@ function sumNode(parts) {
 function investFloatNode(st, lead) {
   const parts = [];
   if (lead.items) parts.push({ text: lead.items + " 笔" });
-  parts.push({ text: lead.invest + " " + fmtMoney(st.invest) });
+  parts.push({ text: lead.invest + " " + fmtW(st.invest) });
   if (st.priced === 0) {
     parts.push({ text: "浮动 —" });          // 一笔现价都没有：不显示 0，免得误导
   } else {
@@ -487,7 +494,7 @@ function accountBlock(acc, rows) {
       line.appendChild(el("span", "sep", "·"));
       line.appendChild(el("span", "pnl " + pnlClass(pct), "盈亏 " + fmtPct(pct)));
       line.appendChild(el("span", "sep", "·"));
-      line.appendChild(el("span", "", "金额 " + fmtMoney(p.amount)));
+      line.appendChild(el("span", "", "金额 " + fmtW(p.amount)));
       line.appendChild(el("span", "sep", "·"));
       line.appendChild(el("span", "trade-date", p.date || "—"));
 
