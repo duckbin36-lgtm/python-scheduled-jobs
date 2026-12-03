@@ -1,13 +1,20 @@
 {
-  "next_id": 17,
+  "next_id": 18,
   "accounts": [
     {
       "id": "a3",
-      "name": "账户H"
+      "name": "账户H",
+      "cash": 0.0
     },
     {
       "id": "a4",
-      "name": "账户T"
+      "name": "账户T",
+      "cash": 0.0
+    },
+    {
+      "id": "a17",
+      "name": "现金测试",
+      "cash": 0.0
     }
   ],
   "positions": [
