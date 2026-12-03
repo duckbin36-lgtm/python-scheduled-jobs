@@ -46,6 +46,18 @@
   .sum .pnl{font-weight:600;}
   .sum .note{font-size:11px;color:var(--muted);}
   .account-sum{margin-left:auto;}
+  /* 账户行「⋯」菜单 */
+  .menu-wrap{position:relative;flex:0 0 auto;}
+  .menu{position:absolute;right:0;top:calc(100% + 4px);z-index:15;display:flex;flex-direction:column;
+    gap:2px;min-width:112px;padding:4px;background:#fff;border:1px solid var(--line);border-radius:10px;
+    box-shadow:0 8px 24px rgba(15,23,42,.14);}
+  .menu.hidden{display:none;}
+  .menu button{border:none;background:none;text-align:left;padding:8px 10px;border-radius:7px;
+    font-size:13px;white-space:nowrap;color:var(--ink);}
+  .menu button:hover{background:#f1f5f9;}
+  .menu button.danger{color:var(--err);}
+  .cash-tip{margin:2px 0 8px;font-size:12px;color:var(--ink2);}
+  .cash-tip.bad{color:var(--err);font-weight:600;}
   .symbol-tail{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;justify-content:flex-end;}
   #closed-count{margin-right:auto;}
   /* 持仓：账户 → 品种 → 每笔交易（三层），手机自动换行、不横向滚动 */
@@ -151,7 +163,7 @@
 
   <section class="bar">
     <label>密码 <input id="password" type="password" autocomplete="current-password" placeholder="保存时填写"></label>
-    <label><input id="remember" type="checkbox" checked> 记住</label>
+    <label><input id="remember" type="checkbox"> 记住</label>
     <button id="btn-add-position" class="primary" type="button">新增交易</button>
     <button id="btn-add-account" type="button">新建账户</button>
     <button id="btn-closed" type="button">已平仓</button>
@@ -339,20 +351,31 @@ function sumNode(parts) {
   return node;
 }
 
-// 账户小计 lead={invest:"投入"}；品种小计 lead={items:N, invest:"合计"}
+// 账户现金：>=1000 用 w 一位小数，<1000 用元两位，直观
+function fmtCash(v) {
+  const n = Number(v) || 0;
+  return Math.abs(n) >= 1000 ? fmtW(n) : "¥" + n.toFixed(2);
+}
+
+// 账户小计 lead={invest:"投入", cash:"现金 X"}；品种小计 lead={items:N, invest:"合计"}
 function investFloatNode(st, lead) {
   const parts = [];
-  if (lead.items) parts.push({ text: lead.items + " 笔" });
-  parts.push({ text: lead.invest + " " + fmtW(st.invest) });
-  if (st.priced === 0) {
-    parts.push({ text: "浮动 —" });          // 一笔现价都没有：不显示 0，免得误导
-  } else {
-    parts.push({ text: "浮动 " + fmtSignedMoney(st.pnl) + "（" + fmtPct(st.pct) + "）",
-                 cls: "pnl " + pnlClass(st.pnl) });
+  if (lead.cash) parts.push({ text: lead.cash });
+  if (!lead.onlyCash) {
+    if (lead.items) parts.push({ text: lead.items + " 笔" });
+    parts.push({ text: lead.invest + " " + fmtW(st.invest) });
+    if (st.priced === 0) {
+      parts.push({ text: "浮动 —" });        // 一笔现价都没有：不显示 0，免得误导
+    } else {
+      parts.push({ text: "浮动 " + fmtSignedMoney(st.pnl) + "（" + fmtPct(st.pct) + "）",
+                   cls: "pnl " + pnlClass(st.pnl) });
+    }
   }
   const node = sumNode(parts);
-  if (st.priced === 0) node.appendChild(el("span", "note", "（无现价）"));
-  else if (st.missing) node.appendChild(el("span", "note", "（部分无价）"));
+  if (!lead.onlyCash) {
+    if (st.priced === 0) node.appendChild(el("span", "note", "（无现价）"));
+    else if (st.missing) node.appendChild(el("span", "note", "（部分无价）"));
+  }
   return node;
 }
 
@@ -535,18 +558,12 @@ function accountBlock(acc, rows) {
   title.appendChild(el("span", "count", "（" + rows.length + " 笔）"));
   head.appendChild(title);
   head.appendChild(el("span", "muted", acc.id));
-  if (rows.length) {
-    const sum = investFloatNode(groupStats(rows), { invest: "投入" });
-    sum.classList.add("account-sum");
-    head.appendChild(sum);
-  }
-  const rename = el("button", "mini", "改名");
-  rename.type = "button";
-  rename.addEventListener("click", () => renameAccount(acc));
-  const del = el("button", "mini danger", "删账户");
-  del.type = "button";
-  del.addEventListener("click", () => deleteAccount(acc));
-  head.append(rename, del);
+  const sum = investFloatNode(groupStats(rows), rows.length
+    ? { invest: "投入", cash: "现金 " + fmtCash(acc.cash) }
+    : { cash: "现金 " + fmtCash(acc.cash), onlyCash: true });
+  sum.classList.add("account-sum");
+  head.appendChild(sum);
+  head.appendChild(accountMenu(acc));
   sec.appendChild(head);
 
   if (!rows.length) {
@@ -794,21 +811,47 @@ function addPosition() {
   const amount = input("number", "");
   const date = input("date", todayStr());
   const note = input("text", "");
+  const cashTip = el("div", "cash-tip");
   const box = el("div");
   box.append(
     field("账户", accountSel),
+    cashTip,
     field("品种", codeSel),
     field("买入价", price),
     field("金额（元）", amount),
     field("买入日期", date),
     field("备注（可选）", note)
   );
+
+  function accountCash() {
+    const acc = state.portfolio.accounts.find((a) => a.id === accountSel.value);
+    return acc ? Number(acc.cash) || 0 : 0;
+  }
+  function refreshCashTip() {
+    const avail = accountCash();
+    const need = Number(amount.value) || 0;
+    const enough = need <= avail + 1e-9;
+    cashTip.textContent = "该账户可用现金 " + fmtMoney(avail)
+      + (need > 0 ? "，本次买入 " + fmtMoney(need) : "")
+      + (enough ? "" : "（现金不足，请先改现金或调小金额）");
+    cashTip.className = "cash-tip" + (enough ? "" : " bad");
+    return enough;
+  }
+  accountSel.addEventListener("change", refreshCashTip);
+  amount.addEventListener("input", refreshCashTip);
+  refreshCashTip();
+
   openModal("新增交易", box, async () => {
+    const avail = accountCash();
+    const need = Number(amount.value);
+    if (need > avail + 1e-9) {
+      throw new Error("现金不足：可用 " + fmtMoney(avail) + "，需要 " + fmtMoney(need));
+    }
     await apiWrite("add_position", {
       account: accountSel.value,
       code: codeSel.value,
       price: Number(price.value),
-      amount: Number(amount.value),
+      amount: need,
       date: date.value,
       note: note.value,
     });
@@ -833,6 +876,57 @@ function renameAccount(acc) {
   openModal("账户改名", box, async () => {
     await apiWrite("rename_account", { id: acc.id, name: name.value.trim() });
     toast("已改名", "ok");
+  });
+}
+
+// 账户行的「⋯」菜单：改名 / 改现金 / 删账户
+function closeMenus() {
+  document.querySelectorAll(".menu").forEach((m) => m.classList.add("hidden"));
+}
+
+function accountMenu(acc) {
+  const wrap = el("div", "menu-wrap");
+  const btn = el("button", "mini menu-btn", "⋯");
+  btn.type = "button";
+  btn.setAttribute("aria-label", "账户操作");
+  const menu = el("div", "menu hidden");
+  const item = (text, fn, cls) => {
+    const b = el("button", cls || "", text);
+    b.type = "button";
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      closeMenus();
+      fn();
+    });
+    return b;
+  };
+  menu.append(
+    item("改名", () => renameAccount(acc)),
+    item("改现金", () => setAccountCash(acc)),
+    item("删账户", () => deleteAccount(acc), "danger")
+  );
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const wasHidden = menu.classList.contains("hidden");
+    closeMenus();
+    if (wasHidden) menu.classList.remove("hidden");
+  });
+  wrap.append(btn, menu);
+  return wrap;
+}
+
+function setAccountCash(acc) {
+  const cash = input("number", Number(acc.cash || 0).toFixed(2));
+  const box = el("div");
+  box.append(
+    field("当前现金（元）", cash),
+    el("div", "cash-tip", "直接覆盖为这个数，不记转入转出；买入从这里扣，卖出按 金额×卖出价/买入价 回到这里。")
+  );
+  openModal("修改现金：" + (acc.name || acc.id), box, async () => {
+    const v = Number(cash.value);
+    if (!(v >= 0)) throw new Error("现金必须是不小于 0 的数字");
+    await apiWrite("set_cash", { account: acc.id, cash: v });
+    toast("现金已更新", "ok");
   });
 }
 
@@ -889,7 +983,9 @@ async function deletePosition(p) {
   const text = "确认删除 " + accountName(p.account) + " 里的 "
     + targetName(p.code) + "（" + p.code + "）买入记录？\n"
     + "价 " + fmtPrice(p.code, p.price) + " · 额 " + fmtW(p.amount)
-    + " · " + (p.date || "—") + "\n删除后不会留在已平仓，不可恢复。";
+    + " · " + (p.date || "—") + "\n"
+    + "删除后不会留在已平仓，投入的 " + fmtMoney(p.amount)
+    + " 会退回该账户现金，不可恢复。";
   if (!(await askConfirm("删除这笔交易", text, "确认删除"))) return;
   try {
     await apiWrite("delete_position", { id: p.id });
@@ -899,22 +995,44 @@ async function deletePosition(p) {
   }
 }
 
+// 卖出回笼 = 金额 × 卖出价 / 买入价（与后端同一公式）
+function proceedsOf(p, sellPrice) {
+  const buy = Number(p.price);
+  const sp = Number(sellPrice);
+  const amt = Number(p.amount);
+  if (!(buy > 0) || !(sp > 0) || !(amt > 0)) return null;
+  return Math.round((amt * sp / buy) * 100) / 100;
+}
+
 function closePosition(p, currentPrice) {
   const price = input("number", currentPrice === null ? "" : fmtPrice(p.code, currentPrice));
   const date = input("date", todayStr());
+  const back = el("div", "cash-tip");
   const box = el("div");
   box.append(
     field("卖出价", price),
-    field("卖出日期", date)
+    field("卖出日期", date),
+    back
   );
+
+  function refreshBack() {
+    const v = proceedsOf(p, price.value);
+    back.textContent = v === null ? ""
+      : "预计回笼 " + fmtMoney(v) + " 到「" + accountName(p.account) + "」的现金";
+  }
+  price.addEventListener("input", refreshBack);
+  refreshBack();
+
   openModal("平仓：" + targetName(p.code) + "（整笔）", box, async () => {
     const sellPrice = Number(price.value);
     if (!(sellPrice > 0)) throw new Error("卖出价必须是正数");
+    const backCash = proceedsOf(p, sellPrice);
     const ok = await askConfirm("卖出平仓",
       "确认卖出 " + targetName(p.code) + "（" + p.code + "）？\n"
       + "按 " + fmtPrice(p.code, sellPrice) + " 平仓后，"
       + accountName(p.account) + " 的这笔（买入 " + fmtPrice(p.code, p.price)
-      + " · 金额 " + fmtMoney(p.amount) + "）移入已平仓，持仓里不再显示。",
+      + " · 金额 " + fmtMoney(p.amount) + "）移入已平仓，持仓里不再显示。\n"
+      + (backCash === null ? "" : "回笼现金 " + fmtMoney(backCash)),
       "确认卖出");
     if (!ok) return KEEP_OPEN;             // 取消确认：回到表单，不改卖出价
     await apiWrite("close_position", {
@@ -1011,6 +1129,8 @@ $("btn-closed").addEventListener("click", () => {
 });
 $("btn-refresh").addEventListener("click", refreshPrices);
 $("remember").addEventListener("change", persistPassword);
+// 点页面别处收起「⋯」菜单
+document.addEventListener("click", closeMenus);
 
 (function init() {
   // 只有上次勾了「记住」才回填密码并保持勾选；取消过就是未勾选、密码为空
