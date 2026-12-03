@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>估值腿每日得分</title>
+<style>
+  :root{
+    --ink:#0f172a; --ink2:#475569; --muted:#94a3b8; --line:#e2e8f0;
+    --bg:#f1f5f9; --card:#ffffff; --accent:#0f766e; --accent-ink:#fff;
+    --bar:#cbd5e1; --cheap:#0f766e; --rich:#b45309;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}
+  .wrap{max-width:1080px;margin:0 auto;padding:20px 16px 64px}
+  header{display:flex;flex-wrap:wrap;align-items:baseline;gap:10px 16px;margin-bottom:14px}
+  h1{font-size:20px;margin:0;letter-spacing:.5px}
+  .meta{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--ink2);font-size:13px}
+  .meta b{color:var(--ink);font-weight:600}
+  a.nav{color:var(--accent);text-decoration:none;font-size:13px;border-bottom:1px dashed currentColor}
+  a.nav:hover{opacity:.8}
+  .cards{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;flex:1 1 180px}
+  .card .k{font-size:12px;color:var(--muted)}
+  .card .v{font-size:22px;font-weight:600;margin-top:2px;font-variant-numeric:tabular-nums}
+  .card .s{font-size:12px;color:var(--ink2);margin-top:2px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:8px 10px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  th{position:sticky;top:0;background:#f8fafc;border-bottom:1px solid var(--line);
+     font-size:12px;color:var(--ink2);font-weight:600;z-index:2}
+  th:first-child,td:first-child{text-align:left}
+  th.l,td.l{text-align:left}
+  tbody tr.main{border-bottom:1px solid var(--line);cursor:pointer}
+  tbody tr.main:hover{background:#f8fafc}
+  tbody tr.main.open{background:#f1f5f9}
+  td.leg{font-weight:600}
+  td.nm{color:var(--ink2)}
+  td.code{color:var(--muted);font-size:12px}
+  td.score{font-weight:700;font-size:15px}
+  td.date{color:var(--muted);font-size:12px}
+  .bar{display:inline-block;vertical-align:middle;width:64px;height:6px;border-radius:3px;
+       background:var(--bar);overflow:hidden;margin-left:6px}
+  .bar>i{display:block;height:100%;background:var(--accent)}
+  .band{font-size:11px;color:var(--ink2);border:1px solid var(--line);border-radius:999px;
+        padding:1px 7px;margin-left:6px;vertical-align:middle}
+  tr.detail{background:#f8fafc;border-bottom:1px solid var(--line)}
+  tr.detail>td{padding:10px 12px 14px;text-align:left;white-space:normal}
+  .detail h4{margin:0 0 6px;font-size:13px;color:var(--ink2);font-weight:600}
+  .detail .note{color:var(--ink2);font-size:12.5px;margin:0 0 8px;line-height:1.5}
+  .detail .kv{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--ink2);margin-bottom:8px}
+  .detail .kv b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+  svg.spark{display:block;width:100%;max-width:640px;height:120px}
+  .empty{color:var(--muted);font-size:12.5px;padding:6px 0}
+  .foot{margin-top:14px;color:var(--muted);font-size:12px;line-height:1.6}
+  .err{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:10px;
+       padding:12px 14px;margin:12px 0;font-size:13px}
+  .hidden{display:none}
+  @media (max-width:720px){
+    th.pct,td.pct{display:none}
+    .wrap{padding:14px 10px 48px}
+    td,th{padding:7px 6px}
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>估值腿每日得分</h1>
+    <div class="meta">
+      <span>数据日 <b id="data-date">读取中…</b></span>
+      <span>更新时间 <b id="updated">—</b></span>
+      <span>10Y 国债 <b id="bond">—</b></span>
+      <a class="nav" href="./grid.html">← 网格监控</a>
+    </div>
+  </header>
+
+  <div class="cards">
+    <div class="card"><div class="k">计分腿偏便宜</div><div class="v" id="c-cheap">—</div><div class="s">得分 &lt; 30</div></div>
+    <div class="card"><div class="k">计分腿中性</div><div class="v" id="c-mid">—</div><div class="s">30 ~ 69</div></div>
+    <div class="card"><div class="k">计分腿偏贵</div><div class="v" id="c-rich">—</div><div class="s">得分 ≥ 70</div></div>
+    <div class="card"><div class="k">历史点数</div><div class="v" id="c-hist">—</div><div class="s" id="c-hist-s">每个数据日一个点</div></div>
+  </div>
+
+  <div id="err" class="err hidden"></div>
+
+  <div class="panel">
+    <table>
+      <thead>
+        <tr>
+          <th class="l">腿</th>
+          <th class="l">品种</th>
+          <th class="l">代码</th>
+          <th>得分</th>
+          <th class="l">档位</th>
+          <th>数据日</th>
+          <th class="pct">PE</th>
+          <th class="pct">PB</th>
+          <th class="pct">PS</th>
+          <th class="pct">股息率</th>
+          <th class="pct">利差</th>
+        </tr>
+      </thead>
+      <tbody id="rows">
+        <tr><td colspan="11" class="empty">读取中…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="foot">
+    得分 = 各指标 10 年百分位的加权平均（只算有数据且权重 &gt; 0 的项，剩余归一），1~100，越低越便宜。
+    分位一律「越高越贵」：股息率取 100−DID，红利利差已反向。
+    点任意一行展开该腿的历史折线。<br>
+    数据源：红色火箭（A股/港股）、雪球基金（标普500/纳指100/德国DAX）、中证官网（红利低波 H30269 的滚动市盈率）、
+    东方财富（10 年期国债）。红色火箭当日分位次日早上才发布，所以本页数据日通常是上一交易日。
+  </div>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  var DATA_BASE = "https://dsh-signal-data.oss-cn-hangzhou.aliyuncs.com/signal";
+  var el = function(id){ return document.getElementById(id); };
+
+  function fmt(v){ return (v === null || v === undefined || v === "") ? "—" : String(v); }
+  function num(v){ return (v === null || v === undefined) ? "—" : Number(v).toFixed(2); }
+  function esc(s){
+    return String(s === null || s === undefined ? "" : s)
+      .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+      .replace(/"/g,"&quot;");
+  }
+  function band(s){
+    if (s === null || s === undefined) return "—";
+    if (s >= 90) return "极高";
+    if (s >= 70) return "高";
+    if (s >= 30) return "中性";
+    if (s >= 10) return "低";
+    return "极低";
+  }
+  function histOf(payload, name){
+    var hs = (payload.history || []).slice();
+    var out = [];
+    hs.forEach(function(h){
+      var sc = (h.scores || {})[name];
+      if (sc !== null && sc !== undefined) out.push({date: h.date, score: sc});
+    });
+    out.sort(function(a,b){ return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
+    return out;
+  }
+
+  // 手写 SVG 折线（不引外部库）
+  function spark(points){
+    if (!points.length) return '<div class="empty">还没有历史点，明天再来看看。</div>';
+    var W = 640, H = 120, PL = 26, PR = 10, PT = 12, PB = 22;
+    var n = points.length;
+    var xs = function(i){ return n === 1 ? (PL + (W - PL - PR) / 2) : PL + i * (W - PL - PR) / (n - 1); };
+    var ys = function(v){ return PT + (1 - v / 100) * (H - PT - PB); };
+    var path = points.map(function(p,i){ return (i ? "L" : "M") + xs(i).toFixed(1) + " " + ys(p.score).toFixed(1); }).join(" ");
+    var s = '<svg class="spark" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" role="img" aria-label="历史得分折线">';
+    // 网格：0 / 30 / 70 / 100
+    [0, 30, 70, 100].forEach(function(g){
+      var y = ys(g).toFixed(1);
+      s += '<line x1="' + PL + '" y1="' + y + '" x2="' + (W - PR) + '" y2="' + y + '" stroke="#e2e8f0" stroke-width="1"/>';
+      s += '<text x="' + (PL - 6) + '" y="' + (Number(y) + 3.5) + '" font-size="9" fill="#94a3b8" text-anchor="end">' + g + "</text>";
+    });
+    s += '<path d="' + path + '" fill="none" stroke="#0f766e" stroke-width="1.8" vector-effect="non-scaling-stroke"/>';
+    points.forEach(function(p,i){
+      s += '<circle cx="' + xs(i).toFixed(1) + '" cy="' + ys(p.score).toFixed(1) + '" r="2.6" fill="#0f766e"/>';
+    });
+    // 首尾日期
+    s += '<text x="' + PL + '" y="' + (H - 6) + '" font-size="9" fill="#94a3b8">' + esc(points[0].date) + "</text>";
+    if (n > 1) {
+      s += '<text x="' + (W - PR) + '" y="' + (H - 6) + '" font-size="9" fill="#94a3b8" text-anchor="end">' + esc(points[n-1].date) + "</text>";
+    }
+    s += "</svg>";
+    return s;
+  }
+
+  function detailHtml(payload, row){
+    var pts = histOf(payload, row["品种"]);
+    var kv = '<div class="kv">'
+      + '<span>来源 <b>' + esc(fmt(row["来源"])) + '</b></span>'
+      + '<span>用途 <b>' + esc(fmt(row["用途"])) + '</b></span>'
+      + '<span>PE <b>' + num(row.PE) + '</b></span>'
+      + '<span>PB <b>' + num(row.PB) + '</b></span>'
+      + '<span>PS <b>' + num(row.PS) + '</b></span>'
+      + '<span>股息率 <b>' + num(row["股息率"]) + '</b></span>'
+      + '<span>利差 <b>' + num(row.利差) + '</b></span>'
+      + '<span>历史点 <b>' + pts.length + '</b></span>'
+      + '</div>';
+    var note = row["备注"] ? '<p class="note">' + esc(row["备注"]) + '</p>' : "";
+    return '<td colspan="11"><h4>' + esc(row["品种"]) + ' 得分历史</h4>' + kv + note + spark(pts) + '</td>';
+  }
+
+  function render(payload){
+    el("data-date").textContent = fmt(payload.data_date);
+    el("updated").textContent = String(payload.updated || "—").replace("T", " ").replace("+08:00", "");
+    var b = payload.bond || {};
+    el("bond").textContent = (b.value === null || b.value === undefined)
+      ? "—" : (Number(b.value).toFixed(3) + "% · " + fmt(b.date) + (b.stale ? "（接口未更新）" : ""));
+
+    var legs = payload.legs || [];
+    var cheap = 0, mid = 0, rich = 0;
+    legs.forEach(function(r){
+      if (r["用途"] !== "计分" || r["得分"] === null || r["得分"] === undefined) return;
+      if (r["得分"] < 30) cheap++; else if (r["得分"] < 70) mid++; else rich++;
+    });
+    el("c-cheap").textContent = cheap;
+    el("c-mid").textContent = mid;
+    el("c-rich").textContent = rich;
+    el("c-hist").textContent = (payload.history || []).length;
+
+    var tbody = el("rows");
+    tbody.innerHTML = "";
+    legs.forEach(function(r, idx){
+      var s = r["得分"];
+      var tr = document.createElement("tr");
+      tr.className = "main";
+      tr.dataset.idx = String(idx);
+      var w = (s === null || s === undefined) ? 0 : Math.max(0, Math.min(100, s));
+      tr.innerHTML =
+        '<td class="leg l">' + esc(fmt(r["腿"])) + '</td>'
+        + '<td class="nm l">' + esc(fmt(r["品种"])) + '</td>'
+        + '<td class="code l">' + esc(fmt(r["代码"])) + '</td>'
+        + '<td class="score">' + fmt(s) + '<span class="bar"><i style="width:' + w + '%"></i></span></td>'
+        + '<td class="l"><span class="band">' + band(s) + '</span></td>'
+        + '<td class="date">' + esc(fmt(r["数据日"])) + '</td>'
+        + '<td class="pct">' + num(r.PE) + '</td>'
+        + '<td class="pct">' + num(r.PB) + '</td>'
+        + '<td class="pct">' + num(r.PS) + '</td>'
+        + '<td class="pct">' + num(r["股息率"]) + '</td>'
+        + '<td class="pct">' + num(r.利差) + '</td>';
+      tr.addEventListener("click", function(){
+        var next = tr.nextElementSibling;
+        if (next && next.classList.contains("detail")) {
+          next.remove(); tr.classList.remove("open"); return;
+        }
+        Array.prototype.forEach.call(tbody.querySelectorAll("tr.detail"), function(d){ d.remove(); });
+        Array.prototype.forEach.call(tbody.querySelectorAll("tr.main.open"), function(m){ m.classList.remove("open"); });
+        var dtr = document.createElement("tr");
+        dtr.className = "detail";
+        dtr.innerHTML = detailHtml(payload, r);
+        tr.after(dtr);
+        tr.classList.add("open");
+      });
+      tbody.appendChild(tr);
+    });
+    if (!legs.length) tbody.innerHTML = '<tr><td colspan="11" class="empty">valuation.json 里没有 legs。</td></tr>';
+    var warns = payload.warnings || [];
+    if (warns.length) {
+      el("err").classList.remove("hidden");
+      el("err").innerHTML = "<b>本次取数有 " + warns.length + " 条告警</b><br>" + warns.map(esc).join("<br>");
+    }
+  }
+
+  function fail(msg){
+    el("err").classList.remove("hidden");
+    el("err").textContent = msg;
+    el("data-date").textContent = "读取失败";
+    el("rows").innerHTML = '<tr><td colspan="11" class="empty">' + esc(msg) + '</td></tr>';
+  }
+
+  function load(){
+    var url = DATA_BASE + "/valuation.json?t=" + Date.now();
+    fetch(url, {cache: "no-store"})
+      .then(function(r){
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(render)
+      .catch(function(e){ fail("读 valuation.json 失败：" + e.message); });
+  }
+
+  load();
+  document.addEventListener("visibilitychange", function(){
+    if (!document.hidden) load();
+  });
+})();
+</script>
+</body>
+</html>
