@@ -110,6 +110,7 @@
 // 已部署的函数 HTTP 地址（2026-12-01）
 const FC_CONFIG_URL = "https://stock-signal-odykozagme.cn-hangzhou.fcapp.run";
 const PWD_KEY = "stock_signal_edit_password";
+const REMEMBER_KEY = "stock_signal_edit_remember";
 
 const $ = (id) => document.getElementById(id);
 const tbody = $("tbody");
@@ -290,6 +291,18 @@ async function loadConfig() {
   }
 }
 
+// 「记住」：勾选才存密码，取消勾选立刻清掉；勾选状态单独存一个标记，刷新后保持
+function persistPassword() {
+  const pwd = $("password").value;
+  if ($("remember").checked) {
+    localStorage.setItem(REMEMBER_KEY, "true");
+    if (pwd) localStorage.setItem(PWD_KEY, pwd);
+  } else {
+    localStorage.setItem(REMEMBER_KEY, "false");
+    localStorage.removeItem(PWD_KEY);
+  }
+}
+
 async function save() {
   const base = apiBase();
   if (!base) {
@@ -308,8 +321,7 @@ async function save() {
     setMsg(problem, "err");
     return;
   }
-  if ($("remember").checked) localStorage.setItem(PWD_KEY, password);
-  else localStorage.removeItem(PWD_KEY);
+  persistPassword();
 
   const btn = $("btn-save");
   btn.disabled = true;
@@ -340,10 +352,18 @@ async function save() {
 $("btn-load").addEventListener("click", loadConfig);
 $("btn-add").addEventListener("click", () => addRow({ direction: "both" }));
 $("btn-save").addEventListener("click", save);
+$("remember").addEventListener("change", persistPassword);
 
 (function init() {
-  const saved = localStorage.getItem(PWD_KEY);
-  if (saved) $("password").value = saved;
+  // 只有上次勾了「记住」才回填密码并保持勾选；取消过就是未勾选、密码为空
+  const enabled = localStorage.getItem(REMEMBER_KEY) !== "false";
+  $("remember").checked = enabled;
+  if (enabled) {
+    const saved = localStorage.getItem(PWD_KEY);
+    if (saved) $("password").value = saved;
+  } else {
+    localStorage.removeItem(PWD_KEY);
+  }
   loadConfig();
 })();
 </script>
