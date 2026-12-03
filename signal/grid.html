@@ -71,6 +71,10 @@
     cursor:pointer;border-radius:8px;-webkit-tap-highlight-color:transparent;}
   .trade-row:hover{background:#f8fafc;}
   .trade-row.open{background:#f1f5f9;}
+  /* 该笔盈利 > 5%：极浅红底 + 左侧浅红竖条（展开时也看得出是哪一行） */
+  .trade-row.row-profit{background:#fff7f7;box-shadow:inset 3px 0 0 #fca5a5;}
+  .trade-row.row-profit:hover{background:#fff1f1;}
+  .trade-row.open.row-profit{background:#fef2f2;}
   .trade-line{display:flex;flex-wrap:wrap;gap:2px 2px;align-items:center;font-size:12px;color:var(--ink2);flex:1 1 auto;min-width:0;}
   .trade-line .sep{color:var(--muted);margin:0 7px;}
   .trade-line .pnl{font-weight:600;}
@@ -604,7 +608,9 @@ function accountBlock(acc, rows) {
 
     for (const p of group.items) {
       const pct = hasPrice ? (Number(cur) - Number(p.price)) / Number(p.price) * 100 : null;
-      const row = el("div", "trade-row");
+      // 盈利超过 5% 的交易行加浅色底（已平仓区暂不加，需要时同样处理）
+      const profit = hasPrice && pct !== null && pct > 5;
+      const row = el("div", profit ? "trade-row row-profit" : "trade-row");
 
       const line = el("div", "trade-line");
       line.appendChild(el("span", "", "价 " + fmtPrice(p.code, p.price)));
