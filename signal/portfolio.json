@@ -3,11 +3,13 @@
   "accounts": [
     {
       "id": "a3",
-      "name": "账户H"
+      "name": "账户H",
+      "cash": 10000.0
     },
     {
       "id": "a4",
-      "name": "账户T"
+      "name": "账户T",
+      "cash": 0.0
     }
   ],
   "positions": [
