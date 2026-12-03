@@ -46,9 +46,9 @@
   .sum .pnl{font-weight:600;}
   .sum .note{font-size:11px;color:var(--muted);}
   .account-sum{margin-left:auto;}
-  /* 账户行「⋯」菜单 */
+  /* 账户行「⋯」菜单：fixed + JS 按按钮位置定位，避免被 .card{overflow:hidden} 裁掉 */
   .menu-wrap{position:relative;flex:0 0 auto;}
-  .menu{position:absolute;right:0;top:calc(100% + 4px);z-index:15;display:flex;flex-direction:column;
+  .menu{position:fixed;right:auto;top:auto;z-index:15;display:flex;flex-direction:column;
     gap:2px;min-width:112px;padding:4px;background:#fff;border:1px solid var(--line);border-radius:10px;
     box-shadow:0 8px 24px rgba(15,23,42,.14);}
   .menu.hidden{display:none;}
@@ -56,6 +56,27 @@
     font-size:13px;white-space:nowrap;color:var(--ink);}
   .menu button:hover{background:#f1f5f9;}
   .menu button.danger{color:var(--err);}
+  /* 信号面板：顶部总览 + 每品种距触发 */
+  .sig-summary{margin-top:6px;font-size:12px;color:var(--ink2);}
+  .sig-summary .on{color:var(--up);font-weight:600;}
+  .save-warn{margin-top:8px;font-size:12px;line-height:1.65;color:var(--muted);}
+  .symbol-sig{display:inline-flex;flex-wrap:wrap;gap:2px 6px;font-size:12px;color:var(--ink2);}
+  .symbol-sig .hot{color:var(--up);font-weight:700;}
+  .symbol-sig .sep{color:var(--muted);}
+  /* 交易备注：展开行才显示全文，已平仓直接显示 */
+  .trade-note{display:none;}
+  .trade-row.open .trade-note{display:block;flex:1 1 100%;margin:2px 0 3px;padding:4px 8px;
+    font-size:12px;color:var(--ink2);background:#fff;border-left:2px solid #cbd5e1;
+    border-radius:0 6px 6px 0;white-space:pre-wrap;word-break:break-word;}
+  .closed-note{margin-top:4px;padding:4px 8px;font-size:12px;color:var(--ink2);background:#f8fafc;
+    border-left:2px solid #cbd5e1;border-radius:0 6px 6px 0;white-space:pre-wrap;word-break:break-word;}
+  /* 浮盈曲线（手写 SVG，不引外部库） */
+  #history-body{padding:10px 13px 12px;}
+  .chart-wrap svg{display:block;width:100%;height:auto;touch-action:manipulation;}
+  .chart-tip{min-height:1.5em;margin-top:6px;font-size:12px;color:var(--ink2);}
+  .chart-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink2);margin-top:6px;}
+  .chart-legend .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px;}
+  .chart-legend .dd{color:var(--warn);}
   .cash-tip{margin:2px 0 8px;font-size:12px;color:var(--ink2);}
   .cash-tip.bad{color:var(--err);font-weight:600;}
   .symbol-tail{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;justify-content:flex-end;}
@@ -137,6 +158,8 @@
     .card-head h2 .count{white-space:nowrap;}
     .card-head .muted{display:none;}
     .card-head button{order:2;flex:0 0 auto;white-space:nowrap;}
+    /* ⋯ 钉到标题右侧，不能排到标题前面（曾经因为没设 order 跑到左边） */
+    .card-head .menu-wrap{order:2;margin-left:auto;}
     .account-sum{order:3;flex:1 1 100%;margin-left:0;margin-top:2px;}
     .symbol-head{flex-wrap:wrap;}
     .symbol-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto;}
@@ -162,6 +185,7 @@
     <h1>网格监控</h1>
     <div class="meta">
       <span id="snap-time">快照：读取中…</span>
+      <span id="sig-summary" class="sig-summary hidden"></span>
     </div>
   </header>
 
@@ -176,11 +200,17 @@
   </section>
 
   <div id="status"></div>
+  <div id="save-warn" class="save-warn hidden"></div>
   <main id="grid"></main>
 
   <section id="closed-panel" class="card hidden">
     <div class="card-head"><h2>已平仓</h2><span id="closed-count"></span></div>
     <div id="closed-body"></div>
+  </section>
+
+  <section id="history-panel" class="card">
+    <div class="card-head"><h2>浮盈曲线</h2><span id="history-meta" class="muted"></span></div>
+    <div id="history-body"></div>
   </section>
 
   <footer>
@@ -226,6 +256,8 @@ const state = {
   portfolio: { accounts: [], positions: [], closed: [] },
   sha: null,
   snapshot: null,
+  signals: [],
+  history: null,
   targets: [],
   prices: {},
   snapshotAt: null,
@@ -250,6 +282,17 @@ function toast(text, kind) {
   const box = $("status");
   box.textContent = text || "";
   box.className = text ? "show " + (kind || "warn") : "";
+}
+
+// 保存成功后的提示（例如补记交易后自动重算了哪几天收盘点）
+function setSaveWarn(list) {
+  const box = $("save-warn");
+  if (!box) return;
+  box.textContent = "";
+  const items = Array.isArray(list) ? list.filter(Boolean) : [];
+  if (!items.length) { box.classList.add("hidden"); return; }
+  for (const line of items) box.appendChild(el("div", "", line));
+  box.classList.remove("hidden");
 }
 
 // 价格小数位按品种：ETF/LOF（15/16/50/51/56/58 开头）3 位，股票（60/00/30/68）2 位
@@ -513,6 +556,7 @@ async function apiWrite(op, payload) {
   state.portfolio = data.portfolio || state.portfolio;
   state.sha = data.sha || state.sha;
   render();
+  setSaveWarn(data.warnings);
   return data;
 }
 
@@ -534,13 +578,95 @@ function toggleRow(row) {
   openRow = willOpen ? row : null;
 }
 
+// ---------------------------------------------------------------------------
+// 信号面板（snapshot.signals：14:00 存下，15:10 收盘覆盖价格时原样保留）
+// ---------------------------------------------------------------------------
+
+function signalOf(code) {
+  return (state.signals || []).find((s) => String(s.code) === String(code)) || null;
+}
+
+function fmtSignedPct(v) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "—";
+  const n = Number(v);
+  return (n >= 0 ? "+" : "") + n.toFixed(2) + "%";
+}
+
+// 距触发：正数=还没到，需要再涨/跌这么多；负数=已经越过了触发价
+function distToTrigger(price, trigger) {
+  const p = Number(price);
+  const t = Number(trigger);
+  if (!(p > 0) || isNaN(t)) return null;
+  return (t - p) / p * 100;
+}
+
+function signalSummaryText() {
+  let active = 0, pending = 0, idle = 0;
+  for (const s of state.signals || []) {
+    if (s.up_enabled !== false) {
+      if (s.up_state === "active") active += 1;
+      else if (s.up_state === "pending_reversal") pending += 1;
+      else idle += 1;
+    }
+    if (s.down_enabled !== false) {
+      if (s.down_state === "active") active += 1;
+      else if (s.down_state === "pending_reversal") pending += 1;
+      else idle += 1;
+    }
+  }
+  return "已触发 " + active + " · 等反转 " + pending + " · 未触发 " + idle + " · 信号截至 14:00";
+}
+
+function renderSignalSummary() {
+  const box = $("sig-summary");
+  if (!box) return;
+  if (!state.signals || !state.signals.length) {
+    box.classList.add("hidden");
+    box.textContent = "";
+    return;
+  }
+  box.classList.remove("hidden");
+  box.textContent = "";
+  const text = signalSummaryText();
+  const head = el("span", "on", text.split(" · ")[0]);
+  box.appendChild(head);
+  box.appendChild(el("span", "", " · " + text.split(" · ").slice(1).join(" · ")));
+}
+
+// 品种标题行右侧：距上破 / 距下破；已触发的方向标红加粗
+function symbolSignalNode(code) {
+  const sig = signalOf(code);
+  if (!sig) return null;
+  const cur = state.prices[code];
+  if (cur === null || cur === undefined || isNaN(Number(cur))) return null;
+  const box = el("span", "symbol-sig");
+  const parts = [];
+  if (sig.up_enabled !== false) {
+    parts.push({ key: "up", text: "距上破 " + fmtSignedPct(distToTrigger(cur, sig.up_trigger)),
+                 hot: sig.up_state === "active" });
+  }
+  if (sig.down_enabled !== false) {
+    parts.push({ key: "down", text: "距下破 " + fmtSignedPct(distToTrigger(cur, sig.down_trigger)),
+                 hot: sig.down_state === "active" });
+  }
+  parts.forEach((part, i) => {
+    if (i) box.appendChild(el("span", "sep", "/"));
+    box.appendChild(el("span", part.hot ? "hot" : "", part.text));
+  });
+  return box;
+}
+
 function render() {
   openRow = null;                       // 每次重绘都从折叠状态开始
   const snapAt = state.snapshotAt ? fmtTime(state.snapshotAt) : "暂无快照";
-  const label = state.snapshot
-    ? (state.snapshot.source === "manual" ? "手动刷新" : "每日 14:00")
-    : "";
+  let label = "";
+  if (state.snapshot) {
+    if (state.snapshot.source === "manual") label = "手动刷新";
+    else if (state.snapshot.source === "close") label = "收盘";
+    else label = "每日 14:00";
+  }
   $("snap-time").textContent = "快照：" + snapAt + (label ? "（" + label + "）" : "");
+  renderSignalSummary();
 
   const grid = $("grid");
   grid.textContent = "";
@@ -548,6 +674,7 @@ function render() {
   if (!accounts.length) {
     grid.appendChild(el("p", "empty", "还没有账户，点「新建账户」开始。"));
     renderClosed();
+    renderHistory();
     return;
   }
   for (const acc of accounts) {
@@ -555,6 +682,7 @@ function render() {
     grid.appendChild(accountBlock(acc, rows));
   }
   renderClosed();
+  renderHistory();
 }
 
 function accountBlock(acc, rows) {
@@ -601,6 +729,8 @@ function accountBlock(acc, rows) {
     head.appendChild(nameNode);
     const tail = el("div", "symbol-tail");
     tail.appendChild(el("span", "symbol-price", hasPrice ? fmtPrice(group.code, cur) : "—"));
+    const sigNode = symbolSignalNode(group.code);
+    if (sigNode) tail.appendChild(sigNode);
     tail.appendChild(investFloatNode(groupStats(group.items),
       { items: group.items.length, invest: "合计" }));
     head.appendChild(tail);
@@ -639,6 +769,7 @@ function accountBlock(acc, rows) {
 
       const caret = el("span", "trade-caret", "▾");
       row.append(line, caret, actions);
+      if (p.note) row.appendChild(el("div", "trade-note", "备注：" + p.note));
       row.tabIndex = 0;
       row.setAttribute("aria-expanded", "false");
       row.addEventListener("click", (e) => {
@@ -702,10 +833,240 @@ function renderClosed() {
       meta.appendChild(el("span", "sep", "·"));
       meta.appendChild(el("span", "", (p.date || "—") + " → " + (p.sell_date || "—")));
       block.append(top, meta);
+      if (p.note) block.appendChild(el("div", "closed-note", "备注：" + p.note));
       sec.appendChild(block);
     }
     box.appendChild(sec);
   }
+}
+
+// ---------------------------------------------------------------------------
+// 浮盈曲线（history.json：每个交易日 15:10 记一条，只由收盘任务写入）
+// ---------------------------------------------------------------------------
+
+const CHART_COLORS = ["#2563eb", "#0d9488", "#d97706", "#7c3aed", "#db2777", "#65a30d"];
+
+function numOrNull(v) {
+  if (v === null || v === undefined) return null;
+  const n = Number(v);
+  return isNaN(n) ? null : n;
+}
+
+function svgNode(tag, attrs) {
+  const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) n.setAttribute(k, String(attrs[k]));
+  return n;
+}
+
+// 折线路径：值缺失的日子断开，不硬连
+function linePath(values, xOf, yOf) {
+  let d = "";
+  let open = false;
+  values.forEach((v, i) => {
+    if (v === null) { open = false; return; }
+    d += (open ? " L " : " M ") + xOf(i).toFixed(1) + " " + yOf(v).toFixed(1);
+    open = true;
+  });
+  return d.trim();
+}
+
+function renderHistory() {
+  const body = $("history-body");
+  const meta = $("history-meta");
+  if (!body || !meta) return;
+  body.textContent = "";
+  const hist = state.history;
+  const days = (hist && Array.isArray(hist.days) ? hist.days : [])
+    .filter((d) => d && typeof d.date === "string")
+    .slice()
+    .sort((a, b) => (a.date < b.date ? -1 : (a.date > b.date ? 1 : 0)));
+  if (days.length < 2) {
+    meta.textContent = days.length ? "只有 1 个交易日" : "";
+    body.appendChild(el("p", "empty",
+      "收盘任务每个交易日 15:10 记一条，攒够 2 天后这里出现曲线。"));
+    return;
+  }
+  meta.textContent = days.length + " 个交易日 · 更新于 " + fmtTime(hist.updated);
+
+  // 账户：按出现顺序取并集（老数据缺某账户的某天就断开）
+  const accounts = [];
+  const seen = Object.create(null);
+  days.forEach((d) => {
+    (Array.isArray(d.accounts) ? d.accounts : []).forEach((a) => {
+      if (!a || a.id === undefined || a.id === null) return;
+      const key = String(a.id);
+      if (seen[key]) return;
+      seen[key] = true;
+      accounts.push({ id: key, name: a.name ? String(a.name) : key });
+    });
+  });
+  if (!accounts.length) {
+    meta.textContent = "";
+    body.appendChild(el("p", "empty", "历史数据里还没有账户明细。"));
+    return;
+  }
+
+  const series = accounts.map((acc, i) => {
+    const pick = (field) => days.map((d) => {
+      const row = (Array.isArray(d.accounts) ? d.accounts : [])
+        .find((a) => String(a.id) === acc.id);
+      return row ? numOrNull(row[field]) : null;
+    });
+    return { acc, color: CHART_COLORS[i % CHART_COLORS.length],
+             cum: pick("cum"), realized: pick("realized") };
+  });
+
+  // y 轴范围：所有曲线 + 0，留 8% 余量
+  let lo = 0, hi = 0, any = false;
+  series.forEach((s) => {
+    [...s.cum, ...s.realized].forEach((v) => {
+      if (v === null) return;
+      any = true;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    });
+  });
+  if (!any) {
+    meta.textContent = "";
+    body.appendChild(el("p", "empty", "历史数据里还没有盈亏数值。"));
+    return;
+  }
+  if (hi - lo < 1) { hi += 1; lo -= 1; }
+  const span = hi - lo;
+  lo -= span * 0.08;
+  hi += span * 0.08;
+
+  const W = 760, H = 280, padL = 64, padR = 18, padT = 16, padB = 34;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const n = days.length;
+  const xOf = (i) => padL + (n <= 1 ? plotW / 2 : plotW * i / (n - 1));
+  const yOf = (v) => padT + plotH - (v - lo) / (hi - lo) * plotH;
+
+  const svg = svgNode("svg", { viewBox: "0 0 " + W + " " + H, role: "img",
+                               "aria-label": "浮盈曲线" });
+  svg.appendChild(svgNode("rect", { x: padL, y: padT, width: plotW, height: plotH,
+                                    fill: "#f8fafc" }));
+  // 横向网格 + y 轴刻度（万）
+  for (let g = 0; g <= 4; g++) {
+    const v = lo + (hi - lo) * g / 4;
+    const y = yOf(v);
+    svg.appendChild(svgNode("line", { x1: padL, x2: padL + plotW, y1: y, y2: y,
+                                      stroke: "#e2e8f0", "stroke-width": 1 }));
+    const label = svgNode("text", { x: padL - 6, y: y + 3.5, "text-anchor": "end",
+                                    "font-size": 10, fill: "#94a3b8" });
+    label.textContent = fmtW(v);
+    svg.appendChild(label);
+  }
+  // 0 线（盈亏分界）
+  if (lo < 0 && hi > 0) {
+    const y0 = yOf(0);
+    svg.appendChild(svgNode("line", { x1: padL, x2: padL + plotW, y1: y0, y2: y0,
+                                      stroke: "#cbd5e1", "stroke-width": 1 }));
+  }
+  // x 轴日期（MM-DD，最多 6 个刻度）
+  const want = Math.min(n, 6);
+  const ticks = [];
+  for (let k = 0; k < want; k++) {
+    ticks.push(Math.round(k * (n - 1) / Math.max(1, want - 1)));
+  }
+  Array.from(new Set(ticks)).forEach((i) => {
+    const label = svgNode("text", { x: xOf(i), y: padT + plotH + 16,
+                                    "text-anchor": "middle", "font-size": 10, fill: "#94a3b8" });
+    label.textContent = days[i].date.slice(5);
+    svg.appendChild(label);
+  });
+
+  // 每个账户两条：cum 实线、realized 虚线
+  series.forEach((s) => {
+    const d = linePath(s.cum, xOf, yOf);
+    if (d) {
+      svg.appendChild(svgNode("path", { d: d, fill: "none", stroke: s.color,
+        "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    }
+    const dr = linePath(s.realized, xOf, yOf);
+    if (dr) {
+      svg.appendChild(svgNode("path", { d: dr, fill: "none", stroke: s.color,
+        "stroke-width": 1.2, "stroke-dasharray": "4 3", opacity: 0.75 }));
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      if (s.cum[i] !== null) {
+        svg.appendChild(svgNode("circle", { cx: xOf(i), cy: yOf(s.cum[i]), r: 2.6,
+                                            fill: s.color }));
+        break;
+      }
+    }
+  });
+
+  const mark = svgNode("g");
+  svg.appendChild(mark);
+  const tip = el("div", "chart-tip", "点曲线上某一天，看当天各账户数值");
+
+  // 每天一条透明点击带（fixed 的 svg 坐标不随窗口变，不需要重算）
+  const band = plotW / Math.max(1, n - 1);
+  for (let i = 0; i < n; i++) {
+    const left = Math.max(padL, xOf(i) - band / 2);
+    const right = Math.min(padL + plotW, xOf(i) + band / 2);
+    const hit = svgNode("rect", { x: left, y: padT, width: Math.max(1, right - left),
+                                  height: plotH, fill: "transparent",
+                                  style: "cursor:pointer" });
+    hit.addEventListener("click", () => {
+      mark.textContent = "";
+      mark.appendChild(svgNode("line", { x1: xOf(i), x2: xOf(i), y1: padT, y2: padT + plotH,
+        stroke: "#94a3b8", "stroke-width": 1, "stroke-dasharray": "3 3" }));
+      const parts = [days[i].date];
+      series.forEach((s) => {
+        const v = s.cum[i];
+        if (v === null) { parts.push(s.acc.name + "：—"); return; }
+        mark.appendChild(svgNode("circle", { cx: xOf(i), cy: yOf(v), r: 4.2, fill: "#fff",
+          stroke: s.color, "stroke-width": 2 }));
+        const r = s.realized[i];
+        parts.push(s.acc.name + "：" + fmtMoney(v)
+          + (r === null ? "" : "（其中已实现 " + fmtMoney(r) + "）"));
+      });
+      tip.textContent = parts.join("　");
+    });
+    svg.appendChild(hit);
+  }
+
+  const wrap = el("div", "chart-wrap");
+  wrap.appendChild(svg);
+
+  const legend = el("div", "chart-legend");
+  series.forEach((s) => {
+    const item = el("span");
+    const dot = el("span", "dot");
+    dot.style.background = s.color;
+    item.append(dot, document.createTextNode(s.acc.name));
+    legend.appendChild(item);
+  });
+  legend.appendChild(el("span", "dd", "实线＝浮盈＋已实现 · 虚线＝已实现"));
+
+  // 当前回撤：合计口径取 totals.cum，老数据按账户累加
+  const cumTotals = days.map((d) => {
+    const t = d.totals;
+    if (t && numOrNull(t.cum) !== null) return numOrNull(t.cum);
+    let sum = 0, has = false;
+    (Array.isArray(d.accounts) ? d.accounts : []).forEach((a) => {
+      const v = numOrNull(a.cum);
+      if (v !== null) { sum += v; has = true; }
+    });
+    return has ? sum : null;
+  });
+  const vals = cumTotals.filter((v) => v !== null);
+  if (vals.length) {
+    const cur = vals[vals.length - 1];
+    let peak = 0;
+    vals.forEach((v) => { if (v > peak) peak = v; });
+    const dd = Math.max(0, peak - cur);
+    const ddPct = peak > 0 ? dd / peak * 100 : null;
+    const line = el("div", "chart-tip",
+      "当前 " + fmtMoney(cur) + " · 峰值 " + fmtMoney(peak)
+      + " · 回撤 " + fmtMoney(dd) + (ddPct === null ? "" : "（" + ddPct.toFixed(2) + "%）"));
+    body.append(wrap, tip, legend, line);
+    return;
+  }
+  body.append(wrap, tip, legend);
 }
 
 // ---------------------------------------------------------------------------
@@ -892,6 +1253,23 @@ function closeMenus() {
   document.querySelectorAll(".menu").forEach((m) => m.classList.add("hidden"));
 }
 
+// 菜单是 fixed 定位：按按钮的 rect 算 left/top，左右上下都夹在视口内（留 8px）
+function placeMenu(menu, btn) {
+  const pad = 8;
+  const r = btn.getBoundingClientRect();
+  const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+  const mw = menu.offsetWidth || 112;
+  const mh = menu.offsetHeight || 0;
+  let left = r.right - mw;                       // 默认右对齐按钮
+  left = Math.min(Math.max(pad, left), Math.max(pad, vw - mw - pad));
+  let top = r.bottom + 4;
+  if (top + mh > vh - pad) top = Math.max(pad, r.top - mh - 4);   // 下面放不下就翻到上面
+  top = Math.min(Math.max(pad, top), Math.max(pad, vh - mh - pad));
+  menu.style.left = left + "px";
+  menu.style.top = top + "px";
+}
+
 function accountMenu(acc) {
   const wrap = el("div", "menu-wrap");
   const btn = el("button", "mini menu-btn", "⋯");
@@ -917,7 +1295,10 @@ function accountMenu(acc) {
     e.stopPropagation();
     const wasHidden = menu.classList.contains("hidden");
     closeMenus();
-    if (wasHidden) menu.classList.remove("hidden");
+    if (wasHidden) {
+      menu.classList.remove("hidden");
+      placeMenu(menu, btn);            // 先显示再量尺寸，坐标才能夹进视口
+    }
   });
   wrap.append(btn, menu);
   return wrap;
@@ -1062,6 +1443,8 @@ function applySnapshot(snap) {
   state.snapshot = snap || null;
   state.snapshotAt = snap ? snap.generated_at : null;
   state.prices = (snap && snap.prices) || {};
+  // 14:00 存的信号：15:10 收盘覆盖 snapshot 时会原样保留，手动刷新也不会丢
+  state.signals = snap && Array.isArray(snap.signals) ? snap.signals : [];
 }
 
 async function refreshPrices() {
@@ -1124,14 +1507,15 @@ async function loadData() {
   if (direct) {
     try {
       const bust = "?v=" + Date.now();
-      const [port, snap, tgt] = await Promise.all([
+      const [port, snap, tgt, hist] = await Promise.all([
         fetchJson(direct + "/portfolio.json" + bust),
         fetchJson(direct + "/snapshot.json" + bust).catch(() => null),
         fetchJson(direct + "/targets.json" + bust).catch(() => null),
+        fetchJson(direct + "/history.json" + bust).catch(() => null),
       ]);
       if (port) {
         const targets = Array.isArray(tgt) ? tgt : (tgt && tgt.targets) || [];
-        return { portfolio: port, snapshot: snap, targets: targets, sha: null };
+        return { portfolio: port, snapshot: snap, targets: targets, history: hist, sha: null };
       }
     } catch (e) {
       // 网络/CORS 抖动：走下面的函数兜底
@@ -1139,10 +1523,12 @@ async function loadData() {
   }
   const data = await apiGet("/bootstrap");
   return { portfolio: data.portfolio, snapshot: data.snapshot,
-           targets: data.targets || [], sha: data.sha || null };
+           targets: data.targets || [], history: data.history || null,
+           sha: data.sha || null };
 }
 
 async function loadAll() {
+  setSaveWarn([]);
   if (!apiBase() && !dataBase()) {
     toast("接口地址还没配置：先把 FC_API_BASE 换成函数 HTTP 地址。", "warn");
     render();
@@ -1154,6 +1540,7 @@ async function loadAll() {
     if (data.sha) state.sha = data.sha;
     applySnapshot(data.snapshot || null);
     state.targets = data.targets || [];
+    state.history = data.history || null;
     render();
   } catch (e) {
     toast("读取失败，稍后重试：" + e.message, "err");
@@ -1170,8 +1557,12 @@ $("btn-closed").addEventListener("click", () => {
 });
 $("btn-refresh").addEventListener("click", refreshPrices);
 $("remember").addEventListener("change", persistPassword);
-// 点页面别处收起「⋯」菜单
+// 点页面别处收起「⋯」菜单；滚动或窗口尺寸变化也收起（fixed 坐标会过期）
 document.addEventListener("click", closeMenus);
+window.addEventListener("resize", closeMenus);
+window.addEventListener("scroll", () => {
+  if (document.querySelector(".menu:not(.hidden)")) closeMenus();
+}, true);
 
 (function init() {
   // 只有上次勾了「记住」才回填密码并保持勾选；取消过就是未勾选、密码为空
