@@ -1,20 +1,13 @@
 {
-  "next_id": 19,
+  "next_id": 17,
   "accounts": [
     {
       "id": "a3",
-      "name": "账户H",
-      "cash": 0.0
+      "name": "账户H"
     },
     {
       "id": "a4",
-      "name": "账户T",
-      "cash": 0.0
-    },
-    {
-      "id": "a17",
-      "name": "现金测试",
-      "cash": 10108.99
+      "name": "账户T"
     }
   ],
   "positions": [
@@ -109,19 +102,5 @@
       "note": ""
     }
   ],
-  "closed": [
-    {
-      "id": "p18",
-      "account": "a17",
-      "code": "513020",
-      "price": 0.734,
-      "amount": 5000.0,
-      "date": "2026-12-03",
-      "note": "",
-      "sell_price": 0.75,
-      "sell_date": "2026-12-03",
-      "pnl_pct": 2.18,
-      "pnl_amount": 109.0
-    }
-  ]
+  "closed": []
 }
