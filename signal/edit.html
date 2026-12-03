@@ -109,6 +109,8 @@
 
 // 已部署的函数 HTTP 地址（2026-12-01）
 const FC_CONFIG_URL = "https://stock-signal-odykozagme.cn-hangzhou.fcapp.run";
+// 数据在阿里云 OSS（对象公共读），页面直接读参数文件
+const DATA_BASE = "https://dsh-signal-data.oss-cn-hangzhou.aliyuncs.com/signal";
 const PWD_KEY = "stock_signal_edit_password";
 const REMEMBER_KEY = "stock_signal_edit_remember";
 
@@ -261,9 +263,39 @@ async function readJson(res) {
   try { return await res.json(); } catch (e) { return {}; }
 }
 
+function dataBase() {
+  const url = String(DATA_BASE || "").trim().replace(/\/+$/, "");
+  if (!url || url.indexOf("<") === 0) return null;
+  return url;
+}
+
+// 首选直连 OSS 的 targets.json（公共读），拿不到再退回函数 /config
+async function fetchTargetsDirect() {
+  const direct = dataBase();
+  if (!direct) return null;
+  try {
+    const res = await fetch(direct + "/targets.json?v=" + Date.now(),
+                            { method: "GET", cache: "no-store" });
+    if (!res.ok) return null;
+    const data = await readJson(res);
+    const list = Array.isArray(data) ? data : (data && data.targets) || [];
+    return list.length ? list : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function showTargets(list, fromOss) {
+  renderRows(list);
+  const nAll = list.length;
+  const nMon = list.filter((t) => t.monitor !== false).length;
+  setSource(fromOss ? "参数来源：OSS" : "参数来源：函数（OSS 未直连）");
+  setMsg("已读取 " + nAll + " 只标的（监控 " + nMon + " 只）。", "ok");
+}
+
 async function loadConfig() {
   const base = apiBase();
-  if (!base) {
+  if (!base && !dataBase()) {
     setMsg("接口地址还没配置：请先把文件顶部的 FC_CONFIG_URL 换成函数 HTTP 地址。", "warn");
     if (!tbody.children.length) addRow({ direction: "both" });
     setSource("未连接");
@@ -271,16 +303,18 @@ async function loadConfig() {
   }
   setMsg("读取中…", "warn");
   try {
+    const direct = await fetchTargetsDirect();
+    if (direct) {
+      showTargets(direct, true);
+      return;
+    }
     const res = await fetch(base + "/config", { method: "GET", cache: "no-store" });
     const data = await readJson(res);
     if (!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
-    renderRows(data.targets || []);
-    const nAll = (data.targets || []).length;
-    const nMon = (data.targets || []).filter((t) => t.monitor !== false).length;
     if (data.source === "remote") {
-      setSource("参数来源：GitHub");
-      setMsg("已读取 " + nAll + " 只标的（监控 " + nMon + " 只）。", "ok");
+      showTargets(data.targets || [], false);
     } else {
+      renderRows(data.targets || []);
       setSource("参数来源：内置默认");
       setMsg("远程参数不可用，当前显示内置默认（" + (data.note || "未知原因") + "）。", "warn");
     }
