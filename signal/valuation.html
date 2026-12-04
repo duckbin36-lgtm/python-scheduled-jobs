@@ -20,6 +20,10 @@
   .meta b{color:var(--ink);font-weight:600}
   a.nav{color:var(--accent);text-decoration:none;font-size:13px;border-bottom:1px dashed currentColor}
   a.nav:hover{opacity:.8}
+  button.gear{margin-left:auto;font:inherit;font-size:13px;cursor:pointer;
+    background:var(--card);border:1px solid var(--line);color:var(--ink2);
+    border-radius:8px;padding:5px 11px}
+  button.gear:hover{border-color:var(--accent);color:var(--accent)}
   .cards{display:flex;flex-wrap:wrap;gap:12px;margin:0 0 18px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;flex:1 1 180px}
   .card .k{font-size:12px;color:var(--muted)}
@@ -40,6 +44,13 @@
   td.code{color:var(--muted);font-size:12px}
   td.score{font-weight:700;font-size:15px}
   td.date{color:var(--muted);font-size:12px}
+  td.mine{color:var(--ink2);font-variant-numeric:tabular-nums}
+  td.mine b{color:var(--ink);font-weight:600}
+  td.tip{text-align:left;white-space:normal}
+  .tag{display:inline-block;border:1px solid currentColor;border-radius:999px;
+       padding:0 8px;font-size:11.5px;line-height:18px;background:transparent}
+  .tag.add{color:#0f766e}
+  .tag.cut{color:#b45309}
   .bar{display:inline-block;vertical-align:middle;width:64px;height:6px;border-radius:3px;
        background:var(--bar);overflow:hidden;margin-left:6px}
   .bar>i{display:block;height:100%;background:var(--accent)}
@@ -54,13 +65,47 @@
   svg.spark{display:block;width:100%;max-width:640px;height:120px}
   .empty{color:var(--muted);font-size:12.5px;padding:6px 0}
   .foot{margin-top:14px;color:var(--muted);font-size:12px;line-height:1.6}
+  .foot .rule{color:var(--ink2)}
   .err{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:10px;
        padding:12px 14px;margin:12px 0;font-size:13px}
   .hidden{display:none}
+
+  /* 我的位置面板 */
+  .mask{position:fixed;inset:0;background:rgba(15,23,42,.38);display:flex;
+        align-items:center;justify-content:center;padding:16px;z-index:20}
+  .sheet{background:var(--card);border-radius:12px;width:100%;max-width:720px;
+         max-height:86vh;display:flex;flex-direction:column;overflow:hidden;
+         box-shadow:0 18px 50px rgba(15,23,42,.25)}
+  .sheet .sh{display:flex;align-items:baseline;gap:10px;padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+  .sheet .sh h3{margin:0;font-size:15px}
+  .sheet .sh .sub{color:var(--muted);font-size:12px}
+  .sheet .sh button{margin-left:auto;background:none;border:0;color:var(--muted);font-size:18px;cursor:pointer;line-height:1}
+  .sheet .sb{padding:12px 16px;overflow:auto}
+  .plist{display:grid;grid-template-columns:1fr 96px;gap:7px 12px;align-items:center}
+  .plist .pn{font-size:13px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis}
+  .plist .pn b{color:var(--ink);font-weight:600}
+  .plist .pn span{color:var(--muted);font-size:11.5px;margin-left:6px}
+  .plist input{width:100%;font:inherit;font-size:13px;padding:5px 8px;text-align:right;
+    border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);
+    font-variant-numeric:tabular-nums}
+  .plist input:focus{outline:none;border-color:var(--accent)}
+  .sheet .sf{display:flex;flex-wrap:wrap;gap:10px;align-items:center;
+             padding:12px 16px;border-top:1px solid var(--line);background:#f8fafc}
+  .sheet .sf input[type=password]{flex:1 1 160px;font:inherit;font-size:13px;padding:6px 9px;
+    border:1px solid var(--line);border-radius:7px}
+  .sheet .sf button{font:inherit;font-size:13px;padding:6px 14px;border-radius:8px;cursor:pointer;
+    border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink)}
+  .sheet .sf button.ghost{background:#fff;color:var(--ink2);border-color:var(--line)}
+  .sheet .sf button[disabled]{opacity:.55;cursor:default}
+  .sheet .status{font-size:12.5px;width:100%;min-height:16px}
+  .sheet .status.err{color:#b91c1c;background:none;border:0;padding:0;margin:0}
+  .sheet .status.ok{color:var(--accent)}
+
   @media (max-width:720px){
     th.pct,td.pct{display:none}
     .wrap{padding:14px 10px 48px}
     td,th{padding:7px 6px}
+    button.gear{margin-left:0}
   }
 </style>
 </head>
@@ -68,6 +113,7 @@
 <main class="wrap">
   <header>
     <h1>估值腿每日得分</h1>
+    <button class="gear" id="btn-gear" type="button">⚙ 我的位置</button>
     <div class="meta">
       <span>数据日 <b id="data-date">读取中…</b></span>
       <span>更新时间 <b id="updated">—</b></span>
@@ -80,7 +126,7 @@
     <div class="card"><div class="k">计分腿偏便宜</div><div class="v" id="c-cheap">—</div><div class="s">得分 &lt; 30</div></div>
     <div class="card"><div class="k">计分腿中性</div><div class="v" id="c-mid">—</div><div class="s">30 ~ 69</div></div>
     <div class="card"><div class="k">计分腿偏贵</div><div class="v" id="c-rich">—</div><div class="s">得分 ≥ 70</div></div>
-    <div class="card"><div class="k">历史点数</div><div class="v" id="c-hist">—</div><div class="s" id="c-hist-s">每个数据日一个点</div></div>
+    <div class="card"><div class="k">需要调仓</div><div class="v" id="c-alert">—</div><div class="s">当前档 ≠ 我的档</div></div>
   </div>
 
   <div id="err" class="err hidden"></div>
@@ -93,8 +139,10 @@
           <th class="l">品种</th>
           <th class="l">代码</th>
           <th>得分</th>
+          <th>我的位置</th>
           <th class="l">档位</th>
           <th>数据日</th>
+          <th class="l">提示</th>
           <th class="pct">PE</th>
           <th class="pct">PB</th>
           <th class="pct">PS</th>
@@ -103,7 +151,7 @@
         </tr>
       </thead>
       <tbody id="rows">
-        <tr><td colspan="11" class="empty">读取中…</td></tr>
+        <tr><td colspan="13" class="empty">读取中…</td></tr>
       </tbody>
     </table>
   </div>
@@ -112,16 +160,41 @@
     得分 = 各指标 10 年百分位的加权平均（只算有数据且权重 &gt; 0 的项，剩余归一），1~100，越低越便宜。
     分位一律「越高越贵」：股息率取 100−DID，红利利差已反向。
     点任意一行展开该腿的历史折线。<br>
+    <span class="rule">档位规则：≤30 分算低估（档位向上取 5：25→25 档、24→25 档、20→20 档），≥70 分算高估（档位向下取 5：70→70 档、74→70 档、75→75 档），
+    30~70 分之间不生成档位、不提醒。「我的位置」按最近的 5 分取档（25→25、18→20、42→40）；
+    当前档与我的档不同就提示，改了位置自然停止，没改则每天继续提示。</span><br>
     数据源：红色火箭（A股/港股）、雪球基金（标普500/纳指100/德国DAX）、中证官网（红利低波 H30269 的滚动市盈率）、
     东方财富（10 年期国债）。红色火箭当日分位次日早上才发布，所以本页数据日通常是上一交易日。
   </div>
 </main>
 
+<div id="mask" class="mask hidden">
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <div class="sh">
+      <h3 id="sheet-title">我的位置</h3>
+      <span class="sub">填 0~100 的参考分，留空 = 不监控这一条</span>
+      <button id="btn-close" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="sb">
+      <div class="plist" id="plist"></div>
+    </div>
+    <div class="sf">
+      <input id="pwd" type="password" autocomplete="current-password" placeholder="密码（保存时填写）">
+      <button id="btn-save" type="button">保存</button>
+      <button id="btn-cancel" class="ghost" type="button">取消</button>
+      <div class="status" id="pstatus"></div>
+    </div>
+  </div>
+</div>
+
 <script>
 (function(){
   "use strict";
   var DATA_BASE = "https://dsh-signal-data.oss-cn-hangzhou.aliyuncs.com/signal";
+  var FC_API_BASE = "https://stock-signal-odykozagme.cn-hangzhou.fcapp.run";
   var el = function(id){ return document.getElementById(id); };
+
+  var state = {payload: null, pos: {updated: "", legs: {}}};
 
   function fmt(v){ return (v === null || v === undefined || v === "") ? "—" : String(v); }
   function num(v){ return (v === null || v === undefined) ? "—" : Number(v).toFixed(2); }
@@ -138,6 +211,38 @@
     if (s >= 10) return "低";
     return "极低";
   }
+
+  // ---- 档位规则（与云函数 positions.py 同一口径）----
+  var LOW_MAX = 30, HIGH_MIN = 70, STEP = 5;
+  function bandOf(score){
+    if (score === null || score === undefined || score === "") return null;
+    var s = Number(score);
+    if (isNaN(s)) return null;
+    if (s <= LOW_MAX) return Math.ceil(s / STEP) * STEP;
+    if (s >= HIGH_MIN) return Math.floor(s / STEP) * STEP;
+    return null;
+  }
+  function posBand(pos){
+    if (pos === null || pos === undefined || pos === "") return null;
+    var p = Number(pos);
+    if (isNaN(p)) return null;
+    p = Math.max(0, Math.min(100, p));
+    return Math.floor(p / STEP + 0.5) * STEP;
+  }
+  function notice(score, pos){
+    var mine = posBand(pos), cur = bandOf(score);
+    if (mine === null || cur === null || cur === mine) return null;
+    return {dir: cur < mine ? "加仓" : "减仓", mine: mine, cur: cur,
+            score: Math.round(Number(score))};
+  }
+  function myPos(name){
+    var legs = (state.pos && state.pos.legs) || {};
+    var item = legs[name];
+    if (!item) return null;
+    if (typeof item === "object") return (item["位置"] === undefined ? null : item["位置"]);
+    return item;
+  }
+
   function histOf(payload, name){
     var hs = (payload.history || []).slice();
     var out = [];
@@ -158,7 +263,6 @@
     var ys = function(v){ return PT + (1 - v / 100) * (H - PT - PB); };
     var path = points.map(function(p,i){ return (i ? "L" : "M") + xs(i).toFixed(1) + " " + ys(p.score).toFixed(1); }).join(" ");
     var s = '<svg class="spark" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" role="img" aria-label="历史得分折线">';
-    // 网格：0 / 30 / 70 / 100
     [0, 30, 70, 100].forEach(function(g){
       var y = ys(g).toFixed(1);
       s += '<line x1="' + PL + '" y1="' + y + '" x2="' + (W - PR) + '" y2="' + y + '" stroke="#e2e8f0" stroke-width="1"/>';
@@ -168,7 +272,6 @@
     points.forEach(function(p,i){
       s += '<circle cx="' + xs(i).toFixed(1) + '" cy="' + ys(p.score).toFixed(1) + '" r="2.6" fill="#0f766e"/>';
     });
-    // 首尾日期
     s += '<text x="' + PL + '" y="' + (H - 6) + '" font-size="9" fill="#94a3b8">' + esc(points[0].date) + "</text>";
     if (n > 1) {
       s += '<text x="' + (W - PR) + '" y="' + (H - 6) + '" font-size="9" fill="#94a3b8" text-anchor="end">' + esc(points[n-1].date) + "</text>";
@@ -177,11 +280,14 @@
     return s;
   }
 
-  function detailHtml(payload, row){
+  function detailHtml(payload, row, mine, n){
     var pts = histOf(payload, row["品种"]);
     var kv = '<div class="kv">'
       + '<span>来源 <b>' + esc(fmt(row["来源"])) + '</b></span>'
       + '<span>用途 <b>' + esc(fmt(row["用途"])) + '</b></span>'
+      + '<span>我的位置 <b>' + (mine === null ? "—" : esc(mine)) + '</b></span>'
+      + '<span>我的档 <b>' + (mine === null ? "—" : posBand(mine)) + '</b></span>'
+      + '<span>当前档 <b>' + (bandOf(row["得分"]) === null ? "—（中间区）" : bandOf(row["得分"])) + '</b></span>'
       + '<span>PE <b>' + num(row.PE) + '</b></span>'
       + '<span>PB <b>' + num(row.PB) + '</b></span>'
       + '<span>PS <b>' + num(row.PS) + '</b></span>'
@@ -190,10 +296,12 @@
       + '<span>历史点 <b>' + pts.length + '</b></span>'
       + '</div>';
     var note = row["备注"] ? '<p class="note">' + esc(row["备注"]) + '</p>' : "";
-    return '<td colspan="11"><h4>' + esc(row["品种"]) + ' 得分历史</h4>' + kv + note + spark(pts) + '</td>';
+    var tip = n ? '<p class="note">' + esc(n.dir + " · 你在 " + n.mine + " 档，当前 " + n.cur + " 档（估值 " + n.score + " 分）") + '</p>' : "";
+    return '<td colspan="13"><h4>' + esc(row["品种"]) + ' 得分历史</h4>' + kv + tip + note + spark(pts) + '</td>';
   }
 
   function render(payload){
+    state.payload = payload;
     el("data-date").textContent = fmt(payload.data_date);
     el("updated").textContent = String(payload.updated || "—").replace("T", " ").replace("+08:00", "");
     var b = payload.bond || {};
@@ -201,7 +309,7 @@
       ? "—" : (Number(b.value).toFixed(3) + "% · " + fmt(b.date) + (b.stale ? "（接口未更新）" : ""));
 
     var legs = payload.legs || [];
-    var cheap = 0, mid = 0, rich = 0;
+    var cheap = 0, mid = 0, rich = 0, nAlert = 0;
     legs.forEach(function(r){
       if (r["用途"] !== "计分" || r["得分"] === null || r["得分"] === undefined) return;
       if (r["得分"] < 30) cheap++; else if (r["得分"] < 70) mid++; else rich++;
@@ -209,23 +317,32 @@
     el("c-cheap").textContent = cheap;
     el("c-mid").textContent = mid;
     el("c-rich").textContent = rich;
-    el("c-hist").textContent = (payload.history || []).length;
 
     var tbody = el("rows");
     tbody.innerHTML = "";
     legs.forEach(function(r, idx){
       var s = r["得分"];
+      var mine = myPos(r["品种"]);
+      var n = (mine === null) ? null : notice(s, mine);
+      if (n) nAlert++;
       var tr = document.createElement("tr");
       tr.className = "main";
       tr.dataset.idx = String(idx);
       var w = (s === null || s === undefined) ? 0 : Math.max(0, Math.min(100, s));
+      var tipCell = n
+        ? '<span class="tag ' + (n.dir === "加仓" ? "add" : "cut") + '">'
+          + (n.dir === "加仓" ? "↑" : "↓") + " " + esc(n.dir)
+          + " · 你在 " + n.mine + " 档，当前 " + n.cur + " 档</span>"
+        : "";
       tr.innerHTML =
         '<td class="leg l">' + esc(fmt(r["腿"])) + '</td>'
         + '<td class="nm l">' + esc(fmt(r["品种"])) + '</td>'
         + '<td class="code l">' + esc(fmt(r["代码"])) + '</td>'
         + '<td class="score">' + fmt(s) + '<span class="bar"><i style="width:' + w + '%"></i></span></td>'
+        + '<td class="mine">' + (mine === null ? "—" : "<b>" + esc(mine) + "</b>（" + posBand(mine) + " 档）") + '</td>'
         + '<td class="l"><span class="band">' + band(s) + '</span></td>'
         + '<td class="date">' + esc(fmt(r["数据日"])) + '</td>'
+        + '<td class="tip">' + tipCell + '</td>'
         + '<td class="pct">' + num(r.PE) + '</td>'
         + '<td class="pct">' + num(r.PB) + '</td>'
         + '<td class="pct">' + num(r.PS) + '</td>'
@@ -240,13 +357,15 @@
         Array.prototype.forEach.call(tbody.querySelectorAll("tr.main.open"), function(m){ m.classList.remove("open"); });
         var dtr = document.createElement("tr");
         dtr.className = "detail";
-        dtr.innerHTML = detailHtml(payload, r);
+        dtr.innerHTML = detailHtml(payload, r, mine, n);
         tr.after(dtr);
         tr.classList.add("open");
       });
       tbody.appendChild(tr);
     });
-    if (!legs.length) tbody.innerHTML = '<tr><td colspan="11" class="empty">valuation.json 里没有 legs。</td></tr>';
+    if (!legs.length) tbody.innerHTML = '<tr><td colspan="13" class="empty">valuation.json 里没有 legs。</td></tr>';
+    el("c-alert").textContent = nAlert;
+
     var warns = payload.warnings || [];
     if (warns.length) {
       el("err").classList.remove("hidden");
@@ -258,19 +377,107 @@
     el("err").classList.remove("hidden");
     el("err").textContent = msg;
     el("data-date").textContent = "读取失败";
-    el("rows").innerHTML = '<tr><td colspan="11" class="empty">' + esc(msg) + '</td></tr>';
+    el("rows").innerHTML = '<tr><td colspan="13" class="empty">' + esc(msg) + '</td></tr>';
+  }
+
+  function getJson(url){
+    return fetch(url, {cache: "no-store"}).then(function(r){
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    });
   }
 
   function load(){
-    var url = DATA_BASE + "/valuation.json?t=" + Date.now();
-    fetch(url, {cache: "no-store"})
-      .then(function(r){
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
+    var v = getJson(DATA_BASE + "/valuation.json?t=" + Date.now());
+    var p = getJson(DATA_BASE + "/positions.json?t=" + Date.now())
+      .catch(function(){ return {ok: false, positions: {updated: "", legs: {}}}; });
+    Promise.all([v, p])
+      .then(function(res){
+        var payload = res[0];
+        var pos = (res[1] && res[1].positions) || {updated: "", legs: {}};
+        state.pos = pos;
+        render(payload);
       })
-      .then(render)
       .catch(function(e){ fail("读 valuation.json 失败：" + e.message); });
   }
+  // ---------------- 我的位置 面板 ----------------
+
+  function openSheet(){
+    var payload = state.payload;
+    if (!payload) return;
+    var legs = payload.legs || [];
+    var box = el("plist");
+    box.innerHTML = "";
+    legs.forEach(function(r){
+      var name = r["品种"];
+      var mine = myPos(name);
+      var lab = document.createElement("div");
+      lab.className = "pn";
+      lab.innerHTML = "<b>" + esc(fmt(name)) + '</b><span>' + esc(fmt(r["代码"])) + "</span>";
+      var inp = document.createElement("input");
+      inp.type = "number";
+      inp.min = "0"; inp.max = "100"; inp.step = "1";
+      inp.placeholder = "—";
+      inp.value = (mine === null ? "" : mine);
+      inp.dataset.name = name;
+      box.appendChild(lab);
+      box.appendChild(inp);
+    });
+    el("pwd").value = "";
+    setStatus("");
+    el("mask").classList.remove("hidden");
+    el("pwd").focus();
+  }
+
+  function closeSheet(){ el("mask").classList.add("hidden"); }
+
+  function setStatus(msg, kind){
+    var s = el("pstatus");
+    s.textContent = msg || "";
+    s.className = "status" + (kind ? " " + kind : "");
+  }
+
+  function save(){
+    var pwd = el("pwd").value;
+    if (!pwd) { setStatus("请先填密码", "err"); el("pwd").focus(); return; }
+    var legs = {};
+    Array.prototype.forEach.call(el("plist").querySelectorAll("input"), function(inp){
+      var name = inp.dataset.name;
+      var raw = String(inp.value || "").trim();
+      var old = myPos(name);
+      var oldStr = (old === null) ? "" : String(old);
+      if (raw === oldStr) return;           // 没改动就不提交
+      legs[name] = raw === "" ? null : Number(raw);
+    });
+    if (!Object.keys(legs).length) { setStatus("没有改动", "err"); return; }
+    el("btn-save").disabled = true;
+    setStatus("保存中…");
+    fetch(FC_API_BASE.replace(/\/+$/, "") + "/positions", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({password: pwd, legs: legs})
+    }).then(function(res){
+      return res.json().then(function(body){ return {status: res.status, body: body}; });
+    }).then(function(r){
+      if (r.status === 401) throw new Error("密码不正确");
+      if (r.status === 503) throw new Error("函数没配密码（CONFIG_PASSWORD）");
+      if (!r.body || r.body.ok !== true) throw new Error((r.body && r.body.error) || ("HTTP " + r.status));
+      state.pos = r.body.positions || {updated: "", legs: {}};
+      closeSheet();
+      if (state.payload) render(state.payload);
+    }).catch(function(e){
+      setStatus(e.message, "err");
+    }).then(function(){ el("btn-save").disabled = false; });
+  }
+
+  el("btn-gear").addEventListener("click", openSheet);
+  el("btn-close").addEventListener("click", closeSheet);
+  el("btn-cancel").addEventListener("click", closeSheet);
+  el("btn-save").addEventListener("click", save);
+  el("mask").addEventListener("click", function(e){ if (e.target === el("mask")) closeSheet(); });
+  document.addEventListener("keydown", function(e){
+    if (e.key === "Escape" && !el("mask").classList.contains("hidden")) closeSheet();
+  });
 
   load();
   document.addEventListener("visibilitychange", function(){
