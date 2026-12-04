@@ -44,6 +44,9 @@
   td.code{color:var(--muted);font-size:12px}
   td.score{font-weight:700;font-size:15px}
   td.date{color:var(--muted);font-size:12px}
+  td.leg .warnmark{color:#b45309;margin-right:4px;cursor:help}
+  .datanote{background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:10px;
+            padding:10px 14px;margin:12px 0;font-size:13px;line-height:1.6}
   td.mine{color:var(--ink2);font-variant-numeric:tabular-nums}
   td.mine b{color:var(--ink);font-weight:600}
   td.tip{text-align:left;white-space:normal}
@@ -135,6 +138,7 @@
   </div>
 
   <div id="err" class="err hidden"></div>
+  <div id="datawarn" class="datanote hidden"></div>
 
   <div class="panel">
     <table>
@@ -142,11 +146,9 @@
         <tr>
           <th class="l">腿</th>
           <th class="l">品种</th>
-          <th class="l">代码</th>
           <th>得分</th>
           <th>我的位置</th>
           <th class="l">档位</th>
-          <th>数据日</th>
           <th class="l">提示</th>
           <th class="prem">场内溢价<br>（昨收）</th>
           <th class="pct">PE</th>
@@ -157,7 +159,7 @@
         </tr>
       </thead>
       <tbody id="rows">
-        <tr><td colspan="14" class="empty">读取中…</td></tr>
+        <tr><td colspan="12" class="empty">读取中…</td></tr>
       </tbody>
     </table>
   </div>
@@ -207,6 +209,7 @@
 
   function fmt(v){ return (v === null || v === undefined || v === "") ? "—" : String(v); }
   function num(v){ return (v === null || v === undefined) ? "—" : Number(v).toFixed(2); }
+  function uempty(v){ return v === null || v === undefined || v === ""; }
   function esc(s){
     return String(s === null || s === undefined ? "" : s)
       .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
@@ -295,14 +298,46 @@
   }
 
   // 场内溢价：只跨境腿有值；多产品取溢价最低的那只（后端已选好，这里只显示）
+  // 单元格只留数字，产品代码放 title。
   function premCell(r){
     var p = r.premium_pct;
     if (p === null || p === undefined) return "—";
     var v = Number(p);
     var txt = (v > 0 ? "+" : "") + v.toFixed(2) + "%";
     var hot = (v > 5 || v < -5) ? " hot" : "";
-    var code = r.premium_code ? '<span class="pcode">（' + esc(r.premium_code) + '）</span>' : "";
-    return '<span class="pv' + hot + '">' + esc(txt) + "</span>" + code;
+    var tip = fmt(r.premium_code) === "—" ? "" : "（" + fmt(r.premium_code) + "）";
+    return '<span class="pv' + hot + '" title="' + esc(txt + tip) + '">' + esc(txt) + "</span>";
+  }
+
+  // 每条腿「该有的指标」——来源决定口径，缺一个就在行首标 ⚠。
+  function expectOf(src){
+    var s = String(src || "");
+    if (s.indexOf("红色火箭利差") === 0) return ["股息率", "利差"];
+    if (s.indexOf("红色火箭") === 0) return ["PE", "PB", "PS", "股息率"];
+    if (s.indexOf("雪球") === 0) return ["PE", "PB"];
+    if (s.indexOf("中证") === 0) return ["PE"];
+    if (s.indexOf("手填") === 0) return ["PE", "PB"];
+    return ["PE", "PB", "PS"];
+  }
+
+  // 返回 {date: 原因|null, miss: 缺失指标数组}
+  function rowIssues(payload, r){
+    var out = {date: null, miss: []};
+    var d = String(fmt(r["数据日"]));
+    var top = String(fmt(payload.data_date));
+    if (d === "—" || d === "") {
+      out.date = String(r["来源"] || "").indexOf("手填") === 0
+        ? "手填，无自动数据日" : "数据日未知（页顶 " + top + "）";
+    } else if (d !== top) {
+      out.date = "数据日 " + d + "，页顶 " + top;
+    }
+    var s = r["得分"];
+    if (s === null || s === undefined) out.miss.push("得分");
+    expectOf(r["来源"]).forEach(function(k){
+      var v = r[k];
+      if (uempty(v)) out.miss.push(k);
+    });
+    return out;
   }
 
   function detailHtml(payload, row, mine, n){
@@ -313,6 +348,7 @@
     var kv = '<div class="kv">'
       + '<span>来源 <b>' + esc(fmt(row["来源"])) + '</b></span>'
       + '<span>用途 <b>' + esc(fmt(row["用途"])) + '</b></span>'
+      + '<span>数据日 <b>' + esc(fmt(row["数据日"])) + '</b></span>'
       + '<span>我的位置 <b>' + (mine === null ? "—" : esc(mine)) + '</b></span>'
       + '<span>我的档 <b>' + (mine === null ? "—" : posBand(mine)) + '</b></span>'
       + '<span>当前档 <b>' + (bandOf(row["得分"]) === null ? "—（中间区）" : bandOf(row["得分"])) + '</b></span>'
@@ -326,7 +362,7 @@
       + '</div>';
     var note = row["备注"] ? '<p class="note">' + esc(row["备注"]) + '</p>' : "";
     var tip = n ? '<p class="note">' + esc(n.dir + " · 你在 " + n.mine + " 档，当前 " + n.cur + " 档（估值 " + n.score + " 分）") + '</p>' : "";
-    return '<td colspan="14"><h4>' + esc(row["品种"]) + ' 得分历史</h4>' + kv + tip + note + spark(pts) + '</td>';
+    return '<td colspan="12"><h4>' + esc(row["品种"]) + ' 得分历史</h4>' + kv + tip + note + spark(pts) + '</td>';
   }
 
   function render(payload){
@@ -339,6 +375,7 @@
 
     var legs = payload.legs || [];
     var cheap = 0, mid = 0, rich = 0, nAlert = 0;
+    var dateWarn = [], missWarn = [];
     legs.forEach(function(r){
       if (r["用途"] !== "计分" || r["得分"] === null || r["得分"] === undefined) return;
       if (r["得分"] < 30) cheap++; else if (r["得分"] < 70) mid++; else rich++;
@@ -358,19 +395,26 @@
       tr.className = "main";
       tr.dataset.idx = String(idx);
       var w = (s === null || s === undefined) ? 0 : Math.max(0, Math.min(100, s));
+      var issue = rowIssues(payload, r);
+      var issueText = [];
+      if (issue.date) issueText.push(issue.date);
+      if (issue.miss.length) issueText.push(issue.miss.join("、") + " 缺失");
+      if (issue.date) dateWarn.push(fmt(r["品种"]) + "（" + issue.date + "）");
+      if (issue.miss.length) missWarn.push(fmt(r["品种"]) + "（" + issue.miss.join("、") + "）");
+      var mark = issueText.length
+        ? '<span class="warnmark" title="' + esc(issueText.join("；")) + '">⚠</span>' : "";
       var tipCell = n
-        ? '<span class="tag ' + (n.dir === "加仓" ? "add" : "cut") + '">'
-          + (n.dir === "加仓" ? "↑" : "↓") + " " + esc(n.dir)
-          + " · 你在 " + n.mine + " 档，当前 " + n.cur + " 档</span>"
-        : "";
+        ? '<span class="tag ' + (n.dir === "加仓" ? "add" : "cut") + '" title="你在 '
+          + n.mine + ' 档，当前 ' + n.cur + ' 档（估值 ' + n.score + ' 分）">'
+          + (n.dir === "加仓" ? "↑" : "↓") + " " + esc(n.dir) + "</span>"
+        : "—";
       tr.innerHTML =
-        '<td class="leg l">' + esc(fmt(r["腿"])) + '</td>'
+        '<td class="leg l">' + mark + esc(fmt(r["腿"])) + '</td>'
         + '<td class="nm l">' + esc(fmt(r["品种"])) + '</td>'
-        + '<td class="code l">' + esc(fmt(r["代码"])) + '</td>'
         + '<td class="score">' + fmt(s) + '<span class="bar"><i style="width:' + w + '%"></i></span></td>'
-        + '<td class="mine">' + (mine === null ? "—" : "<b>" + esc(mine) + "</b>（" + posBand(mine) + " 档）") + '</td>'
+        + '<td class="mine" title="' + (mine === null ? "" : posBand(mine) + " 档") + '">'
+          + (mine === null ? "—" : "<b>" + esc(mine) + "</b>") + '</td>'
         + '<td class="l"><span class="band">' + band(s) + '</span></td>'
-        + '<td class="date">' + esc(fmt(r["数据日"])) + '</td>'
         + '<td class="tip">' + tipCell + '</td>'
         + '<td class="prem">' + premCell(r) + '</td>'
         + '<td class="pct">' + num(r.PE) + '</td>'
@@ -393,8 +437,21 @@
       });
       tbody.appendChild(tr);
     });
-    if (!legs.length) tbody.innerHTML = '<tr><td colspan="14" class="empty">valuation.json 里没有 legs。</td></tr>';
+    if (!legs.length) tbody.innerHTML = '<tr><td colspan="12" class="empty">valuation.json 里没有 legs。</td></tr>';
     el("c-alert").textContent = nAlert;
+
+    // 顶部兜底提示：数据日对不齐 / 该有的指标缺失，都在这里汇总一句
+    var dn = el("datawarn");
+    var lines = [];
+    if (dateWarn.length) lines.push("⚠ " + dateWarn.length + " 条腿数据日与页顶不一致：" + dateWarn.join("、"));
+    if (missWarn.length) lines.push("⚠ " + missWarn.length + " 条腿指标缺失：" + missWarn.join("、"));
+    if (lines.length) {
+      dn.classList.remove("hidden");
+      dn.innerHTML = lines.map(esc).join("<br>");
+    } else {
+      dn.classList.add("hidden");
+      dn.innerHTML = "";
+    }
 
     var warns = payload.warnings || [];
     if (warns.length) {
@@ -407,7 +464,7 @@
     el("err").classList.remove("hidden");
     el("err").textContent = msg;
     el("data-date").textContent = "读取失败";
-    el("rows").innerHTML = '<tr><td colspan="14" class="empty">' + esc(msg) + '</td></tr>';
+    el("rows").innerHTML = '<tr><td colspan="12" class="empty">' + esc(msg) + '</td></tr>';
   }
 
   function getJson(url){
