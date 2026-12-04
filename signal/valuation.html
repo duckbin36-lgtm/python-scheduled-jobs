@@ -47,6 +47,9 @@
   td.mine{color:var(--ink2);font-variant-numeric:tabular-nums}
   td.mine b{color:var(--ink);font-weight:600}
   td.tip{text-align:left;white-space:normal}
+  td.prem{white-space:nowrap;font-variant-numeric:tabular-nums}
+  td.prem .pcode{color:var(--muted);font-size:11px}
+  td.prem .pv.hot{color:#b45309}
   .tag{display:inline-block;border:1px solid currentColor;border-radius:999px;
        padding:0 8px;font-size:11.5px;line-height:18px;background:transparent}
   .tag.add{color:#0f766e}
@@ -104,6 +107,7 @@
 
   @media (max-width:720px){
     th.pct,td.pct{display:none}
+    td.prem .pcode{display:none}
     .wrap{padding:14px 10px 48px}
     td,th{padding:7px 6px}
     button.gear{margin-left:0}
@@ -144,6 +148,7 @@
           <th class="l">档位</th>
           <th>数据日</th>
           <th class="l">提示</th>
+          <th class="prem">场内溢价<br>（昨收）</th>
           <th class="pct">PE</th>
           <th class="pct">PB</th>
           <th class="pct">PS</th>
@@ -152,7 +157,7 @@
         </tr>
       </thead>
       <tbody id="rows">
-        <tr><td colspan="13" class="empty">读取中…</td></tr>
+        <tr><td colspan="14" class="empty">读取中…</td></tr>
       </tbody>
     </table>
   </div>
@@ -163,7 +168,9 @@
     点任意一行展开该腿的历史折线。<br>
     <span class="rule">档位规则：≤30 分算低估（档位向上取 5：25→25 档、24→25 档、20→20 档），≥70 分算高估（档位向下取 5：70→70 档、74→70 档、75→75 档），
     30~70 分之间不生成档位、不提醒。「我的位置」按最近的 5 分取档（25→25、18→20、42→40）；
-    当前档与我的档不同就提示，改了位置自然停止，没改则每天继续提示。</span><br>
+    当前仍在低估区（≤30 档）且比你填的档更低才提示加仓，当前仍在高估区（≥70 档）且比你填的档更高才提示减仓，其余不提示。</span><br>
+    场内溢价 = 现价 / IOPV − 1，只跨境腿（美股 / 日股 / 德国）显示，同一指数有多只产品时取溢价最低的那只；
+    溢价是「产品 + 额度」的属性，不参与得分，也不影响提醒。<br>
     数据源：红色火箭（A股/港股）、雪球基金（标普500/纳指100/德国DAX）、中证官网（红利低波 H30269 的滚动市盈率）、
     东方财富（10 年期国债）。红色火箭当日分位次日早上才发布，所以本页数据日通常是上一交易日。
   </div>
@@ -287,14 +294,29 @@
     return s;
   }
 
+  // 场内溢价：只跨境腿有值；多产品取溢价最低的那只（后端已选好，这里只显示）
+  function premCell(r){
+    var p = r.premium_pct;
+    if (p === null || p === undefined) return "—";
+    var v = Number(p);
+    var txt = (v > 0 ? "+" : "") + v.toFixed(2) + "%";
+    var hot = (v > 5 || v < -5) ? " hot" : "";
+    var code = r.premium_code ? '<span class="pcode">（' + esc(r.premium_code) + '）</span>' : "";
+    return '<span class="pv' + hot + '">' + esc(txt) + "</span>" + code;
+  }
+
   function detailHtml(payload, row, mine, n){
     var pts = histOf(payload, row["品种"]);
+    var prem = (row.premium_pct === null || row.premium_pct === undefined)
+      ? "—"
+      : (Number(row.premium_pct).toFixed(2) + "%（" + esc(fmt(row.premium_code)) + "）");
     var kv = '<div class="kv">'
       + '<span>来源 <b>' + esc(fmt(row["来源"])) + '</b></span>'
       + '<span>用途 <b>' + esc(fmt(row["用途"])) + '</b></span>'
       + '<span>我的位置 <b>' + (mine === null ? "—" : esc(mine)) + '</b></span>'
       + '<span>我的档 <b>' + (mine === null ? "—" : posBand(mine)) + '</b></span>'
       + '<span>当前档 <b>' + (bandOf(row["得分"]) === null ? "—（中间区）" : bandOf(row["得分"])) + '</b></span>'
+      + '<span>场内溢价 <b>' + prem + '</b></span>'
       + '<span>PE <b>' + num(row.PE) + '</b></span>'
       + '<span>PB <b>' + num(row.PB) + '</b></span>'
       + '<span>PS <b>' + num(row.PS) + '</b></span>'
@@ -304,7 +326,7 @@
       + '</div>';
     var note = row["备注"] ? '<p class="note">' + esc(row["备注"]) + '</p>' : "";
     var tip = n ? '<p class="note">' + esc(n.dir + " · 你在 " + n.mine + " 档，当前 " + n.cur + " 档（估值 " + n.score + " 分）") + '</p>' : "";
-    return '<td colspan="13"><h4>' + esc(row["品种"]) + ' 得分历史</h4>' + kv + tip + note + spark(pts) + '</td>';
+    return '<td colspan="14"><h4>' + esc(row["品种"]) + ' 得分历史</h4>' + kv + tip + note + spark(pts) + '</td>';
   }
 
   function render(payload){
@@ -350,6 +372,7 @@
         + '<td class="l"><span class="band">' + band(s) + '</span></td>'
         + '<td class="date">' + esc(fmt(r["数据日"])) + '</td>'
         + '<td class="tip">' + tipCell + '</td>'
+        + '<td class="prem">' + premCell(r) + '</td>'
         + '<td class="pct">' + num(r.PE) + '</td>'
         + '<td class="pct">' + num(r.PB) + '</td>'
         + '<td class="pct">' + num(r.PS) + '</td>'
@@ -370,7 +393,7 @@
       });
       tbody.appendChild(tr);
     });
-    if (!legs.length) tbody.innerHTML = '<tr><td colspan="13" class="empty">valuation.json 里没有 legs。</td></tr>';
+    if (!legs.length) tbody.innerHTML = '<tr><td colspan="14" class="empty">valuation.json 里没有 legs。</td></tr>';
     el("c-alert").textContent = nAlert;
 
     var warns = payload.warnings || [];
@@ -384,7 +407,7 @@
     el("err").classList.remove("hidden");
     el("err").textContent = msg;
     el("data-date").textContent = "读取失败";
-    el("rows").innerHTML = '<tr><td colspan="13" class="empty">' + esc(msg) + '</td></tr>';
+    el("rows").innerHTML = '<tr><td colspan="14" class="empty">' + esc(msg) + '</td></tr>';
   }
 
   function getJson(url){
