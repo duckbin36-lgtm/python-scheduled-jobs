@@ -69,6 +69,7 @@
   .err{background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:10px;
        padding:12px 14px;margin:12px 0;font-size:13px}
   .hidden{display:none}
+  .mask.hidden{display:none !important}
 
   /* 我的位置面板 */
   .mask{position:fixed;inset:0;background:rgba(15,23,42,.38);display:flex;
@@ -179,7 +180,8 @@
       <div class="plist" id="plist"></div>
     </div>
     <div class="sf">
-      <input id="pwd" type="password" autocomplete="current-password" placeholder="密码（保存时填写）">
+      <input id="pwd" type="password" name="pos-edit-pass" autocomplete="new-password"
+             spellcheck="false" placeholder="密码（保存时填写）">
       <button id="btn-save" type="button">保存</button>
       <button id="btn-cancel" class="ghost" type="button">取消</button>
       <div class="status" id="pstatus"></div>
@@ -397,6 +399,9 @@
         var pos = (res[1] && res[1].positions) || {updated: "", legs: {}};
         state.pos = pos;
         render(payload);
+        // 面板开着但还没渲染（数据来得比点击晚）就补一次
+        if (!el("mask").classList.contains("hidden")
+            && !el("plist").querySelector("input")) openSheet();
       })
       .catch(function(e){ fail("读 valuation.json 失败：" + e.message); });
   }
@@ -404,7 +409,12 @@
 
   function openSheet(){
     var payload = state.payload;
-    if (!payload) return;
+    el("mask").classList.remove("hidden");
+    if (!payload || !payload.legs || !payload.legs.length){
+      el("plist").innerHTML = '<div class="empty">估值数据还在加载，稍等一下再点「⚙ 我的位置」。</div>';
+      setStatus("数据未就绪", "err");
+      return;
+    }
     var legs = payload.legs || [];
     var box = el("plist");
     box.innerHTML = "";
