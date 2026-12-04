@@ -232,10 +232,15 @@
     return Math.floor(p / STEP + 0.5) * STEP;
   }
   function notice(score, pos){
+    // 口径 A：仍在低估区(≤30)且比我的档更低 → 加仓；仍在高估区(≥70)且比我的档更高 → 减仓；
+    // 其余一律不提示（如 我的0/当前15、我的80/当前75）。
     var mine = posBand(pos), cur = bandOf(score);
-    if (mine === null || cur === null || cur === mine) return null;
-    return {dir: cur < mine ? "加仓" : "减仓", mine: mine, cur: cur,
-            score: Math.round(Number(score))};
+    if (mine === null || cur === null) return null;
+    var dir = null;
+    if (cur <= LOW_MAX && cur < mine) dir = "加仓";
+    else if (cur >= HIGH_MIN && cur > mine) dir = "减仓";
+    if (!dir) return null;
+    return {dir: dir, mine: mine, cur: cur, score: Math.round(Number(score))};
   }
   function myPos(name){
     var legs = (state.pos && state.pos.legs) || {};
