@@ -396,7 +396,10 @@
     Promise.all([v, p])
       .then(function(res){
         var payload = res[0];
-        var pos = (res[1] && res[1].positions) || {updated: "", legs: {}};
+        // OSS 直接存 {"updated","legs"}；函数接口回 {"ok","positions"}。两种都认。
+        var raw = res[1] || {};
+        var pos = raw.positions || raw;
+        if (!pos || !pos.legs) pos = {updated: "", legs: {}};
         state.pos = pos;
         render(payload);
         // 面板开着但还没渲染（数据来得比点击晚）就补一次
@@ -427,8 +430,10 @@
       var inp = document.createElement("input");
       inp.type = "number";
       inp.min = "0"; inp.max = "100"; inp.step = "1";
+      inp.autocomplete = "off";
+      inp.setAttribute("autocomplete", "off");
       inp.placeholder = "—";
-      inp.value = (mine === null ? "" : mine);
+      inp.value = (mine === null ? "" : String(mine));
       inp.dataset.name = name;
       box.appendChild(lab);
       box.appendChild(inp);
@@ -453,7 +458,7 @@
     var legs = {};
     Array.prototype.forEach.call(el("plist").querySelectorAll("input"), function(inp){
       var name = inp.dataset.name;
-      var raw = String(inp.value || "").trim();
+      var raw = (inp.value === null || inp.value === undefined) ? "" : String(inp.value).trim();
       var old = myPos(name);
       var oldStr = (old === null) ? "" : String(old);
       if (raw === oldStr) return;           // 没改动就不提交
