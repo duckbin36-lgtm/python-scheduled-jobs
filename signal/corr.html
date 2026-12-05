@@ -34,7 +34,7 @@
   table.matrix th{font-size:9.5px;padding:5px 3px;}
   .matrix-wrap{overflow:auto;max-height:66vh;padding:0 13px 12px;}
   table.matrix{border-collapse:separate;border-spacing:0;table-layout:fixed;
-    width:100%;min-width:1030px;}
+    width:100%;min-width:1132px;}
   table.matrix th,table.matrix td{
     width:51px;padding:5px 4px;font-size:11px;line-height:1.3;
     text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -125,7 +125,7 @@
 
   <section class="card">
     <div class="card-head">
-      <h2>18 条估值腿相关矩阵</h2>
+      <h2>20 条估值腿相关矩阵</h2>
       <span id="matrix-meta" class="muted"></span>
     </div>
     <div class="tabs" id="tabs">
@@ -139,14 +139,14 @@
     <div class="legend">
       <span><i class="sw pos"></i>正相关（红）</span>
       <span><i class="sw neg"></i>负相关（蓝）</span>
-      <span>格子里是日收益率的相关系数；样本不足 40 天记 —</span><span style="margin-left:10px">手机上可左右滑动看全部 18 列</span>
+      <span>格子里是日收益率的相关系数；样本不足 40 天记 —</span><span style="margin-left:10px">手机上可左右滑动看全部 20 列</span>
     </div>
   </section>
 
   <section class="card">
     <div class="card-head">
       <h2>候选品种评估</h2>
-      <span class="muted">一次一只，按需计算；组合 = 18 只等权</span>
+      <span class="muted">一次一只，按需计算；组合 = 20 只等权</span>
     </div>
     <div class="bar">
       <label>密码 <input id="password" type="password" autocomplete="current-password" placeholder="函数口令"></label>
@@ -155,13 +155,13 @@
       <button id="btn-eval" class="primary" type="button">评估</button>
     </div>
     <div id="status"></div>
-    <div id="result"><div class="empty">输入 6 位代码，看它和 18 条腿、和等权组合的相关性，以及加入后波动率怎么变。</div></div>
+    <div id="result"><div class="empty">输入 6 位代码，看它和 20 条腿、和等权组合的相关性，以及加入后波动率怎么变。</div></div>
   </section>
 
   <footer>
     <p>样本天数 = 按日期取交集的交易日数；3Y 上限 750、1Y 上限 250、6M 上限 120、3M 上限 60 个交易日，跨境品种取交集后少于上限属正常。默认看 3Y，1Y/6M 用来看变化。</p>
     <p>美股、德股收盘晚于 A 股，按同日交集会低估跨境相关性。</p>
-    <p>组合按 18 条估值腿等权（各 1/18）计算；加入 5%/10% 的波动率是历史收益直接模拟，不是预测。这里只量化分散性，不判断是否低估。</p>
+    <p>组合按 20 条估值腿等权（各 1/20）计算；加入 5%/10% 的波动率是历史收益直接模拟，不是预测。这里只量化分散性，不判断是否低估。</p>
     <p>矩阵每周日 20:00 更新；候选评估当天重复查同一只不重复取数。</p>
   </footer>
 </main>
@@ -367,7 +367,7 @@ function renderResult(d) {
   if (d.as_of) head.appendChild(el("span", "muted", "矩阵数据日 " + d.as_of));
   if (d.cached) head.appendChild(el("span", "tag", "当天缓存"));
   box.appendChild(head);
-  if (d.existing) box.appendChild(el("div", "hint", "这个品种就在 18 条腿里"));
+  if (d.existing) box.appendChild(el("div", "hint", "这个品种就在 20 条腿里"));
   if (d.insufficient) box.appendChild(el("div", "hint", "可用样本不足 40 个交易日，结果只能参考"));
 
   const table = el("table", "res");
@@ -396,7 +396,7 @@ function renderResult(d) {
   if (d.portfolio) {
     const p = d.portfolio;
     const card = el("div", "sub");
-    card.appendChild(el("div", "sub-title", "与 18 只等权组合"));
+    card.appendChild(el("div", "sub-title", "与 20 只等权组合"));
     card.appendChild(kv("与组合 3Y", "r = " + fmtR(p.corr_y3) + "（样本 " + (p.n_y3 || 0) + " 天）"));
     card.appendChild(kv("与组合 1Y", "r = " + fmtR(p.corr_y1) + "（样本 " + (p.n_y1 || 0) + " 天）"));
     card.appendChild(kv("与组合 6M", "r = " + fmtR(p.corr_m6) + "（样本 " + (p.n_m6 || 0) + " 天）"));
