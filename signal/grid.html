@@ -82,7 +82,8 @@
       font-size:12px;color:var(--ink2);background:#fff;border-left:2px solid #cbd5e1;
       border-radius:0 6px 6px 0;white-space:pre-wrap;word-break:break-word;}
   }
-  .trade-extra{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:2px 10px;font-size:11px;color:var(--muted);}
+  .trade-line .trade-amount{color:var(--ink2);}
+  .trade-line .trade-date{color:var(--muted);}
   /* 备注候选下拉（新增/修改交易弹窗） */
   .note-wrap{position:relative;}
   .note-menu{position:absolute;left:0;right:0;top:calc(100% + 2px);z-index:5;background:#fff;
@@ -813,6 +814,10 @@ function accountBlock(acc, rows) {
       line.appendChild(el("span", "pnl " + pnlClass(pct), "盈 " + fmtPct(pct)));
       line.appendChild(el("span", "sep", "·"));
       line.appendChild(el("span", "hold", "持 " + fmtDays(p.date)));
+      line.appendChild(el("span", "sep", "·"));
+      line.appendChild(el("span", "trade-amount", "额 " + fmtW(p.amount)));
+      line.appendChild(el("span", "sep", "·"));
+      line.appendChild(el("span", "trade-date", "买入 " + (p.date || "—")));
       // PC：备注进第一行，最多 4 个汉字宽，超出截断；全文放 title，悬停可见
       if (p.note) {
         line.appendChild(el("span", "sep", "·"));
@@ -824,12 +829,8 @@ function accountBlock(acc, rows) {
       const caret = el("span", "trade-caret", "▾");
       row.append(line, caret);
 
-      // 第二行（点整行才展开）：金额/买入日期等细节、手机端备注全文、删改卖三个按钮
+      // 第二行（点整行才展开）：手机端备注全文、删改卖三个按钮
       const actions = el("div", "trade-actions");
-      const extra = el("div", "trade-extra");
-      extra.appendChild(el("span", "", "额 " + fmtW(p.amount)));
-      extra.appendChild(el("span", "trade-date", "买入 " + (p.date || "—")));
-      actions.appendChild(extra);
       if (p.note) actions.appendChild(el("div", "trade-note-mobile", "备注：" + p.note));
 
       const buttons = el("span", "trade-buttons");
