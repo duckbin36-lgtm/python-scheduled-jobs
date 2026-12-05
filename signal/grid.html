@@ -66,8 +66,10 @@
   .symbol-sig .hot{color:var(--up);font-weight:700;}
   .symbol-sig .sep{color:var(--muted);}
   /* 上次买入：账户标题行显示距最近一笔买入多少天 */
-  .last-buy{font-size:11px;color:var(--muted);white-space:nowrap;}
+  .last-buy{font-size:11px;color:var(--muted);white-space:nowrap;margin-left:8px;}
   .last-buy b{color:var(--ink2);font-weight:600;}
+  /* 账户行的账户 id 不再吃掉中间空隙，交给小计右对齐 */
+  .account-card .card-head .muted{margin-right:0;}
   /* 交易备注：PC 在第一行截断显示（4 个汉字宽，悬停看全文）；手机放到展开的第二行 */
   .trade-note-inline{display:none;}
   @media (min-width:641px){
@@ -129,7 +131,7 @@
   .trade-caret{flex:0 0 auto;color:var(--muted);font-size:11px;padding:2px 4px;
     transition:transform .15s ease;}
   .trade-row.open .trade-caret{transform:rotate(180deg);}
-  .trade-actions{display:flex;flex-wrap:nowrap;justify-content:flex-end;gap:6px;
+  .trade-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;
     flex:1 1 100%;max-height:0;opacity:0;overflow:hidden;
     transition:max-height .18s ease,opacity .15s ease;}
   .trade-row.open .trade-actions{max-height:150px;opacity:1;padding:4px 0 3px;}
@@ -185,6 +187,7 @@
     .card-head button{order:2;flex:0 0 auto;white-space:nowrap;}
     /* ⋯ 钉到标题右侧，不能排到标题前面（曾经因为没设 order 跑到左边） */
     .card-head .menu-wrap{order:2;margin-left:auto;}
+    .last-buy{order:1;flex:0 0 auto;margin-left:6px;}
     .account-sum{order:3;flex:1 1 100%;margin-left:0;margin-top:2px;}
     .symbol-head{flex-wrap:wrap;}
     .symbol-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto;}
@@ -202,6 +205,17 @@
     .trade-buttons{margin-left:auto;}
     .trade-buttons button{padding:4px 10px;font-size:12px;white-space:nowrap;}
   }
+  /* 锁屏：数据走 POST /bootstrap 校验密码，未解锁时整页只留这一张卡 */
+  body.locked .wrap > *:not(#lock){display:none;}
+  .lock-card{max-width:380px;margin:56px auto;padding:24px 20px;}
+  .lock-card h2{margin:0 0 6px;font-size:16px;}
+  .lock-card p{margin:0 0 14px;font-size:12px;color:var(--muted);line-height:1.6;}
+  .lock-card input[type=password]{width:100%;box-sizing:border-box;font-size:15px;
+    padding:8px 10px;border:1px solid var(--line);border-radius:8px;}
+  .lock-card label{display:flex;align-items:center;gap:6px;margin:10px 0 0;
+    font-size:13px;color:var(--ink2);}
+  .lock-card button{width:100%;margin-top:12px;padding:9px 12px;font-size:14px;}
+  .lock-error{min-height:18px;margin-top:8px;font-size:12px;color:var(--up);}
 </style>
 </head>
 <body>
@@ -240,6 +254,15 @@
     <div id="history-body"></div>
   </section>
 
+  <section id="lock" class="card lock-card hidden">
+    <h2>输入密码</h2>
+    <p>持仓金额和交易记录只在服务端校验密码后返回，未解锁时页面不加载任何数据。</p>
+    <input id="lock-password" type="password" autocomplete="current-password" placeholder="页面密码">
+    <label><input id="lock-remember" type="checkbox"> 记住密码（下次自动解锁）</label>
+    <button id="lock-btn" class="primary" type="button">解锁</button>
+    <div id="lock-error" class="lock-error"></div>
+  </section>
+
   <footer>
     盈亏% =（现价 − 买入价）/ 买入价；约赚 = 金额 × 盈亏%。默认显示最近一次快照价。
     点「刷新行情」会现场抓一次价并<b>保存</b>到仓库，之后打开任何页面（含只读分享页）看到的都是这一次的价格，直到下次刷新或次日 14:00。
@@ -274,10 +297,9 @@
 
 // 部署后替换成函数 HTTP 地址（例如 https://xxxx.cn-hangzhou.fcapp.run）
 const FC_API_BASE = "https://stock-signal-odykozagme.cn-hangzhou.fcapp.run";
-// 数据在阿里云 OSS（对象公共读 + CORS），页面直接读，不经函数
-const DATA_BASE = "https://dsh-signal-data.oss-cn-hangzhou.aliyuncs.com/signal";
 const PWD_KEY = "stock_signal_grid_password";
 const REMEMBER_KEY = "stock_signal_grid_remember";
+let sessionPwd = "";        // 本次会话的密码（未勾记住时刷新即失效）
 
 const state = {
   portfolio: { accounts: [], positions: [], closed: [] },
@@ -558,17 +580,6 @@ function accountName(id) {
   return a ? a.name : id;
 }
 
-async function apiGet(path) {
-  const base = apiBase();
-  if (!base) throw new Error("接口地址未配置（FC_API_BASE）");
-  const res = await fetch(base + path, { method: "GET", cache: "no-store" });
-  const data = await readJson(res);
-  if (!res.ok || data.ok === false) {
-    throw new Error(data.error || data.reason || ("HTTP " + res.status));
-  }
-  return data;
-}
-
 async function readJson(res) {
   try { return await res.json(); } catch (e) { return {}; }
 }
@@ -804,6 +815,7 @@ function accountBlock(acc, rows) {
       line.appendChild(el("span", "hold", "持 " + fmtDays(p.date)));
       // PC：备注进第一行，最多 4 个汉字宽，超出截断；全文放 title，悬停可见
       if (p.note) {
+        line.appendChild(el("span", "sep", "·"));
         const noteInline = el("span", "trade-note-inline", p.note);
         noteInline.title = "备注：" + p.note;
         line.appendChild(noteInline);
@@ -990,6 +1002,12 @@ function renderHistory() {
 }
 
 // 单账户浮盈曲线：独立 y 轴、独立回撤，不和别的账户相加
+function fmtAxis(v) {
+  // 小账户的量级用元，避免 y 轴出现两个重复的「0.1w」
+  if (Math.abs(v) >= 10000) return fmtW(v);
+  return Math.round(v) + "元";
+}
+
 function accountChart(days, acc, cum, realized, color, block) {
   let lo = 0, hi = 0, any = false;
   [...cum, ...realized].forEach((v) => {
@@ -1022,7 +1040,7 @@ function accountChart(days, acc, cum, realized, color, block) {
                                       stroke: "#e2e8f0", "stroke-width": 1 }));
     const label = svgNode("text", { x: padL - 6, y: y + 3.5, "text-anchor": "end",
                                     "font-size": 10, fill: "#94a3b8" });
-    label.textContent = fmtW(v);
+    label.textContent = fmtAxis(v);
     svg.appendChild(label);
   }
   if (lo < 0 && hi > 0) {
@@ -1611,63 +1629,75 @@ async function refreshPrices() {
 // 加载
 // ---------------------------------------------------------------------------
 
-async function fetchJson(url) {
-  const res = await fetch(url, { method: "GET", cache: "no-store" });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error("HTTP " + res.status);
-  return await res.json();
-}
-
-function dataBase() {
-  const url = String(DATA_BASE || "").trim().replace(/\/+$/, "");
-  if (!url || url.indexOf("<") === 0) return null;
-  return url;
-}
-
-// 首选直连 OSS（公共读 + CORS，不经函数）；失败退回函数 /bootstrap
-async function loadData() {
-  const direct = dataBase();
-  if (direct) {
-    try {
-      const bust = "?v=" + Date.now();
-      const [port, snap, tgt, hist] = await Promise.all([
-        fetchJson(direct + "/portfolio.json" + bust),
-        fetchJson(direct + "/snapshot.json" + bust).catch(() => null),
-        fetchJson(direct + "/targets.json" + bust).catch(() => null),
-        fetchJson(direct + "/history.json" + bust).catch(() => null),
-      ]);
-      if (port) {
-        const targets = Array.isArray(tgt) ? tgt : (tgt && tgt.targets) || [];
-        return { portfolio: port, snapshot: snap, targets: targets, history: hist, sha: null };
-      }
-    } catch (e) {
-      // 网络/CORS 抖动：走下面的函数兜底
-    }
+// 网格数据（持仓金额、交易、历史）只在服务端校验密码后返回：
+// POST /bootstrap 带密码，GET 已被函数关掉，直连 OSS 也已是私有对象。
+async function postBootstrap(pwd) {
+  const base = apiBase();
+  if (!base) throw new Error("接口地址还没配置：先把 FC_API_BASE 换成函数 HTTP 地址。");
+  const res = await fetch(base + "/bootstrap", {
+    method: "POST",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password: pwd }),
+  });
+  if (res.status === 401) {
+    const e = new Error("密码不对");
+    e.code = 401;
+    throw e;
   }
-  const data = await apiGet("/bootstrap");
-  return { portfolio: data.portfolio, snapshot: data.snapshot,
-           targets: data.targets || [], history: data.history || null,
-           sha: data.sha || null };
+  if (res.status === 503) throw new Error("函数没配密码（CONFIG_PASSWORD）");
+  const data = await readJson(res);
+  if (!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
 }
 
-async function loadAll() {
+function applyBootstrap(data) {
+  state.portfolio = data.portfolio || { accounts: [], positions: [], closed: [] };
+  if (data.sha) state.sha = data.sha;
+  applySnapshot(data.snapshot || null);
+  state.targets = data.targets || [];
+  state.history = data.history || null;
   setSaveWarn([]);
-  if (!apiBase() && !dataBase()) {
-    toast("接口地址还没配置：先把 FC_API_BASE 换成函数 HTTP 地址。", "warn");
-    render();
-    return;
+  render();
+}
+
+function showLock(message) {
+  document.body.classList.add("locked");
+  $("lock").classList.remove("hidden");
+  $("lock-error").textContent = message || "";
+  $("lock-password").focus();
+}
+
+function hideLock() {
+  document.body.classList.remove("locked");
+  $("lock").classList.add("hidden");
+  $("lock-error").textContent = "";
+}
+
+async function unlock(pwd, auto) {
+  const btn = $("lock-btn");
+  if (!String(pwd || "").trim()) {
+    showLock("请输入密码");
+    return false;
   }
+  btn.disabled = true;
+  btn.textContent = "解锁中…";
   try {
-    const data = await loadData();
-    state.portfolio = data.portfolio || { accounts: [], positions: [], closed: [] };
-    if (data.sha) state.sha = data.sha;
-    applySnapshot(data.snapshot || null);
-    state.targets = data.targets || [];
-    state.history = data.history || null;
-    render();
+    const data = await postBootstrap(pwd);
+    sessionPwd = pwd;
+    $("password").value = pwd;            // 后续写操作沿用同一格
+    $("lock-password").value = "";
+    hideLock();
+    applyBootstrap(data);
+    return true;
   } catch (e) {
-    toast("读取失败，稍后重试：" + e.message, "err");
-    render();                       // 不白屏，页头和按钮还在
+    const msg = e.code === 401 ? "密码不对，请重试" : e.message;
+    showLock(msg);
+    if (!auto) $("lock-password").select();
+    return false;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "解锁";
   }
 }
 
@@ -1680,6 +1710,19 @@ $("btn-closed").addEventListener("click", () => {
 });
 $("btn-refresh").addEventListener("click", refreshPrices);
 $("remember").addEventListener("change", persistPassword);
+$("password").addEventListener("input", () => { sessionPwd = $("password").value; });
+$("lock-btn").addEventListener("click", () => unlock($("lock-password").value, false));
+$("lock-password").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    unlock($("lock-password").value, false);
+  }
+});
+$("lock-remember").addEventListener("change", () => {
+  $("remember").checked = $("lock-remember").checked;
+  localStorage.setItem(REMEMBER_KEY, $("remember").checked ? "true" : "false");
+  if (!$("remember").checked) localStorage.removeItem(PWD_KEY);
+});
 // 点页面别处收起「⋯」菜单；滚动或窗口尺寸变化也收起（fixed 坐标会过期）
 document.addEventListener("click", closeMenus);
 window.addEventListener("resize", closeMenus);
@@ -1688,16 +1731,22 @@ window.addEventListener("scroll", () => {
 }, true);
 
 (function init() {
-  // 只有上次勾了「记住」才回填密码并保持勾选；取消过就是未勾选、密码为空
+  // 只有上次勾了「记住」才回填密码并自动解锁；取消过就停在锁屏
   const enabled = localStorage.getItem(REMEMBER_KEY) !== "false";
   $("remember").checked = enabled;
-  if (enabled) {
-    const saved = localStorage.getItem(PWD_KEY);
-    if (saved) $("password").value = saved;
-  } else {
-    localStorage.removeItem(PWD_KEY);
+  $("lock-remember").checked = enabled;
+  if (!enabled) localStorage.removeItem(PWD_KEY);
+  showLock("");
+  if (!apiBase()) {
+    showLock("接口地址还没配置：先把 FC_API_BASE 换成函数 HTTP 地址。");
+    return;
   }
-  loadAll().catch((e) => toast("加载失败：" + e.message, "err"));
+  const saved = enabled ? localStorage.getItem(PWD_KEY) : null;
+  if (saved) {
+    unlock(saved, true);
+  } else {
+    $("lock-password").focus();
+  }
 })();
 </script>
 </body>
