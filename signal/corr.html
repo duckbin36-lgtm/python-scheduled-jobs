@@ -15,7 +15,7 @@
   body{margin:0;background:var(--bg);color:var(--ink);
     font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
     -webkit-text-size-adjust:100%;}
-  .wrap{max-width:1080px;margin:0 auto;padding:20px 14px 42px;}
+  .wrap{max-width:1100px;margin:0 auto;padding:20px 14px 42px;}
   header{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;justify-content:space-between;}
   header h1{margin:0;font-size:20px;letter-spacing:.3px;}
   .meta{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ink2);}
@@ -30,22 +30,30 @@
   .tabs button{font:inherit;border:1px solid var(--line);background:#fff;color:var(--ink2);
     border-radius:8px;padding:5px 12px;cursor:pointer;}
   .tabs button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600;}
-  .matrix-wrap{overflow-x:auto;padding:10px 13px 13px;}
-  table.matrix{border-collapse:separate;border-spacing:2px;font-variant-numeric:tabular-nums;}
-  table.matrix th,table.matrix td{padding:6px 8px;font-size:12px;text-align:center;border-radius:6px;white-space:nowrap;}
-  table.matrix th{color:var(--ink2);font-weight:600;}
-  table.matrix th.corner{background:transparent;}
-  table.matrix th.col{max-width:96px;overflow:hidden;text-overflow:ellipsis;}
-  table.matrix th.row{text-align:left;background:#f8fafc;position:sticky;left:0;z-index:1;
-    max-width:110px;overflow:hidden;text-overflow:ellipsis;}
-  table.matrix td{min-width:56px;color:var(--ink);}
-  table.matrix td.na{color:var(--muted);background:#f8fafc;}
+  /* 矩阵：固定列宽 + 表头与数值同侧（都右对齐）+ 行列表头 sticky + 横向滚动 */
+  .matrix-wrap{overflow:auto;max-height:66vh;padding:0 13px 12px;}
+  table.matrix{border-collapse:separate;border-spacing:0;table-layout:fixed;}
+  table.matrix th,table.matrix td{
+    width:56px;min-width:56px;padding:5px 6px;font-size:11px;line-height:1.3;
+    text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    border-bottom:1px solid #f1f5f9;font-variant-numeric:tabular-nums;}
+  table.matrix th.row,table.matrix td.row{
+    width:92px;min-width:92px;text-align:left;position:sticky;left:0;z-index:2;
+    background:#f8fafc;border-right:1px solid var(--line);}
+  table.matrix thead th{position:sticky;top:0;z-index:3;background:#f8fafc;color:var(--ink2);
+    font-weight:600;border-bottom:1px solid var(--line);}
+  table.matrix thead th.corner{left:0;z-index:4;}
+  table.matrix th.legstart,table.matrix td.legstart{border-left:2px solid #cbd5e1;}
+  table.matrix td{color:var(--ink);}
+  table.matrix td.na{color:var(--muted);}
   table.matrix td.strong{color:#fff;font-weight:600;}
   table.matrix td.diag{background:#e2e8f0;color:var(--ink2);font-weight:600;}
-  .legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:0 13px 13px;font-size:12px;color:var(--ink2);}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:0 13px 12px;font-size:12px;color:var(--ink2);}
   .legend .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
   .legend .sw.pos{background:rgba(185,28,28,.65);}
   .legend .sw.neg{background:rgba(37,99,235,.65);}
+  .warnbox{margin:0 13px 12px;padding:8px 10px;border:1px solid #fde68a;background:var(--warn-bg);
+    color:var(--warn);border-radius:8px;font-size:12px;line-height:1.6;}
   .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:11px 13px;}
   .bar label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2);}
   input{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);
@@ -65,20 +73,19 @@
   .res-head{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin:2px 0 8px;}
   .res-name{font-size:15px;font-weight:600;}
   .tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 5px;}
-  table.res{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
-  table.res th{font-size:11px;color:var(--ink2);text-align:left;background:#f8fafc;padding:7px 8px;
-    border-bottom:1px solid var(--line);font-weight:600;}
+  table.res{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;table-layout:fixed;}
+  table.res th{font-size:11px;color:var(--ink2);background:#f8fafc;padding:7px 8px;
+    border-bottom:1px solid var(--line);font-weight:600;text-align:left;}
+  table.res th.num{text-align:right;width:74px;}
+  table.res th.w-name{width:auto;}
   table.res td{padding:7px 8px;border-bottom:1px solid #f1f5f9;font-size:13px;}
   table.res td.num{text-align:right;}
-  table.res td.name{max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  table.res td.name{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   table.res td.pos{color:var(--up);font-weight:600;}
   table.res td.neg{color:#1d4ed8;font-weight:600;}
   table.res td.na{color:var(--muted);}
   .sub{margin-top:12px;padding:10px 11px;background:#f8fafc;border:1px solid var(--line);border-radius:10px;}
   .sub-title{font-size:12px;color:var(--ink2);font-weight:600;margin-bottom:6px;}
-  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;}
-  .chip{font-size:11px;color:var(--ink2);background:#fff;border:1px solid var(--line);
-    border-radius:999px;padding:1px 8px;white-space:nowrap;}
   .kv{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:12.5px;color:var(--ink2);padding:3px 0;}
   .kv .k{color:var(--muted);}
   .kv .v{font-variant-numeric:tabular-nums;}
@@ -88,11 +95,15 @@
   .note{margin-top:8px;font-size:12px;color:var(--muted);line-height:1.65;}
   .empty{padding:14px 0;color:var(--muted);font-size:13px;}
   footer{margin-top:18px;color:var(--muted);font-size:12px;line-height:1.7;}
+  footer p{margin:4px 0;}
   @media (max-width: 640px){
     .wrap{padding:16px 10px 36px;}
     .card-head{padding:11px 9px;}
     .tabs,.matrix-wrap,.legend,.bar,#result{padding-left:9px;padding-right:9px;}
-    table.matrix th,table.matrix td{padding:5px 6px;font-size:11px;min-width:46px;}
+    .warnbox{margin-left:9px;margin-right:9px;}
+    table.matrix th,table.matrix td{width:50px;min-width:50px;padding:4px 5px;font-size:10.5px;}
+    table.matrix th.row,table.matrix td.row{width:78px;min-width:78px;}
+    table.res th.num{width:62px;}
     #password{width:104px;}
     #status{margin-left:9px;margin-right:9px;}
   }
@@ -110,7 +121,7 @@
 
   <section class="card">
     <div class="card-head">
-      <h2>现有品种矩阵</h2>
+      <h2>18 条估值腿相关矩阵</h2>
       <span id="matrix-meta" class="muted"></span>
     </div>
     <div class="tabs" id="tabs">
@@ -119,9 +130,10 @@
       <button type="button" data-w="y1">1Y</button>
     </div>
     <div id="matrix-body" class="matrix-wrap"><div class="empty">读取中…</div></div>
+    <div id="missing-box"></div>
     <div class="legend">
-      <span><i class="sw pos"></i>正相关</span>
-      <span><i class="sw neg"></i>负相关</span>
+      <span><i class="sw pos"></i>正相关（红）</span>
+      <span><i class="sw neg"></i>负相关（蓝）</span>
       <span>格子里是日收益率的相关系数；样本不足 40 天记 —</span>
     </div>
   </section>
@@ -129,7 +141,7 @@
   <section class="card">
     <div class="card-head">
       <h2>候选品种评估</h2>
-      <span class="muted">一次一只，按需计算</span>
+      <span class="muted">一次一只，按需计算；组合 = 18 只等权</span>
     </div>
     <div class="bar">
       <label>密码 <input id="password" type="password" autocomplete="current-password" placeholder="函数口令"></label>
@@ -138,13 +150,14 @@
       <button id="btn-eval" class="primary" type="button">评估</button>
     </div>
     <div id="status"></div>
-    <div id="result"><div class="empty">输入 6 位代码，看它和现有品种、现有组合的相关性，以及加入后波动率怎么变。</div></div>
+    <div id="result"><div class="empty">输入 6 位代码，看它和 18 条腿、和等权组合的相关性，以及加入后波动率怎么变。</div></div>
   </section>
 
   <footer>
-    相关性用日收益率算（价格相关性会假高）；组合按未平仓持仓金额加权，没有持仓的品种不计入。
-    加入 5%/10% 的波动率是按历史收益直接模拟的，不是预测。这里只量化分散性，不判断是否低估。
-    矩阵每周日 20:00 更新；候选评估当天重复查同一只不重复取数。
+    <p>样本天数 = 按日期取交集的交易日数；1Y 上限 250、6M 上限 120、3M 上限 60 个交易日，跨境品种取交集后少于上限属正常。</p>
+    <p>美股、德股收盘晚于 A 股，按同日交集会低估跨境相关性。</p>
+    <p>组合按 18 条估值腿等权（各 1/18）计算；加入 5%/10% 的波动率是历史收益直接模拟，不是预测。这里只量化分散性，不判断是否低估。</p>
+    <p>矩阵每周日 20:00 更新；候选评估当天重复查同一只不重复取数。</p>
   </footer>
 </main>
 
@@ -158,6 +171,7 @@ const DATA_BASE = "https://dsh-signal-data.oss-cn-hangzhou.aliyuncs.com/signal";
 const PWD_KEY = "stock_signal_corr_password";
 const REMEMBER_KEY = "stock_signal_corr_remember";
 const WINDOWS = ["m3", "m6", "y1"];
+const CAPS = { m3: 60, m6: 120, y1: 250 };
 
 const state = { data: null, window: "m6" };
 
@@ -226,6 +240,16 @@ async function loadCorr() {
   }
 }
 
+function renderMissing(d) {
+  const box = $("missing-box");
+  box.textContent = "";
+  const list = d.missing || [];
+  if (!list.length) return;
+  const text = list.map((m) => (m.name || m.code) + " " + m.code +
+    (m.reason ? "（" + m.reason + "）" : "")).join("；");
+  box.appendChild(el("div", "warnbox", list.length + " 只取数失败：" + text));
+}
+
 function renderMatrix() {
   const d = state.data;
   if (!d) return;
@@ -240,19 +264,22 @@ function renderMatrix() {
   }
   const codes = d.codes || [];
   const names = d.names || {};
+  const legs = d.legs || {};
   const matrix = win.matrix || [];
   const samples = win.samples || [];
   if (!codes.length) {
     box.appendChild(el("div", "empty", "还没有可计算的品种"));
+    $("matrix-meta").textContent = "";
     return;
   }
   const table = el("table", "matrix");
   const thead = el("thead");
   const hr = el("tr");
   hr.appendChild(el("th", "corner", ""));
-  codes.forEach((c) => {
-    const th = el("th", "col", names[c] || c);
-    th.title = names[c] ? names[c] + " " + c : c;
+  codes.forEach((c, j) => {
+    const legStart = j > 0 && legs[codes[j - 1]] !== legs[c];
+    const th = el("th", "col" + (legStart ? " legstart" : ""), names[c] || c);
+    th.title = (legs[c] ? "【" + legs[c] + "】" : "") + (names[c] || c) + " " + c;
     hr.appendChild(th);
   });
   thead.appendChild(hr);
@@ -260,17 +287,19 @@ function renderMatrix() {
   const tbody = el("tbody");
   codes.forEach((rc, i) => {
     const tr = el("tr");
-    const th = el("th", "row", names[rc] || rc);
-    th.title = names[rc] ? names[rc] + " " + rc : rc;
+    const legStart = i > 0 && legs[codes[i - 1]] !== legs[rc];
+    const th = el("th", "row" + (legStart ? " legstart" : ""), names[rc] || rc);
+    th.title = (legs[rc] ? "【" + legs[rc] + "】" : "") + (names[rc] || rc) + " " + rc;
     tr.appendChild(th);
     codes.forEach((cc, j) => {
       const v = matrix[i] ? matrix[i][j] : null;
       const n = samples[i] ? samples[i][j] : null;
+      const colStart = j > 0 && legs[codes[j - 1]] !== legs[cc];
       let td;
       if (i === j) {
-        td = el("td", "diag", "1.00");
+        td = el("td", "diag" + (colStart ? " legstart" : ""), "1.00");
       } else {
-        td = el("td", heatClass(v), fmtR(v));
+        td = el("td", heatClass(v) + (colStart ? " legstart" : ""), fmtR(v));
         td.style.cssText = heatStyle(v);
         td.title = (names[rc] || rc) + " × " + (names[cc] || cc) +
           (n ? "　样本 " + n + " 天" : "　样本不足");
@@ -281,8 +310,16 @@ function renderMatrix() {
   });
   table.appendChild(tbody);
   box.appendChild(table);
-  $("matrix-meta").textContent = (win.label || state.window) +
-    " 窗口 · 样本 " + (win.n || 0) + " 天 · " + (win.start || "—") + " ~ " + (win.end || "—");
+  const cap = win.cap || CAPS[state.window] || "";
+  const port = ((d.portfolio || {})[state.window] || {});
+  let meta = (win.label || state.window) + " 窗口 · 样本天数 " + (win.n || 0) +
+    "（上限 " + cap + "） · " + (win.start || "—") + " ~ " + (win.end || "—") +
+    " · " + codes.length + " 只";
+  if (port.vol !== null && port.vol !== undefined) {
+    meta += " · 等权组合年化波动 " + fmtPct(port.vol);
+  }
+  $("matrix-meta").textContent = meta;
+  renderMissing(d);
 }
 
 function setWindow(w) {
@@ -318,12 +355,15 @@ function renderResult(d) {
   if (d.as_of) head.appendChild(el("span", "muted", "矩阵数据日 " + d.as_of));
   if (d.cached) head.appendChild(el("span", "tag", "当天缓存"));
   box.appendChild(head);
-  if (d.existing) box.appendChild(el("div", "hint", "这个品种已经在现有品种里了"));
-  if (d.insufficient) box.appendChild(el("div", "hint warn", "可用样本不足 40 个交易日，结果只能参考"));
+  if (d.existing) box.appendChild(el("div", "hint", "这个品种就在 18 条腿里"));
+  if (d.insufficient) box.appendChild(el("div", "hint", "可用样本不足 40 个交易日，结果只能参考"));
 
   const table = el("table", "res");
   const hr = el("tr");
-  ["品种", "1Y r", "6M r", "1Y 样本"].forEach((x) => hr.appendChild(el("th", "", x)));
+  hr.appendChild(el("th", "w-name", "品种"));
+  hr.appendChild(el("th", "num", "1Y r"));
+  hr.appendChild(el("th", "num", "6M r"));
+  hr.appendChild(el("th", "num", "样本天数"));
   table.appendChild(hr);
   (d.vs || []).forEach((row) => {
     const tr = el("tr");
@@ -334,7 +374,7 @@ function renderResult(d) {
     else cls += v1 >= 0 ? " pos" : " neg";
     tr.appendChild(el("td", cls, fmtR(v1)));
     tr.appendChild(el("td", "num", fmtR(row.r_m6)));
-    tr.appendChild(el("td", "num muted", row.n_y1 || 0));
+    tr.appendChild(el("td", "num muted", String(row.n_y1 || 0)));
     table.appendChild(tr);
   });
   box.appendChild(table);
@@ -342,19 +382,11 @@ function renderResult(d) {
   if (d.portfolio) {
     const p = d.portfolio;
     const card = el("div", "sub");
-    card.appendChild(el("div", "sub-title", "与按持仓金额加权的组合"));
-    const chips = el("div", "chips");
-    (p.weights || []).forEach((w) => {
-      chips.appendChild(el("span", "chip",
-        (w.name || w.code) + " " + (Number(w.weight) * 100).toFixed(1) + "%"));
-    });
-    card.appendChild(chips);
+    card.appendChild(el("div", "sub-title", "与 18 只等权组合"));
     card.appendChild(kv("与组合 1Y", "r = " + fmtR(p.corr_y1) + "（样本 " + (p.n_y1 || 0) + " 天）"));
     card.appendChild(kv("与组合 6M", "r = " + fmtR(p.corr_m6) + "（样本 " + (p.n_m6 || 0) + " 天）"));
     card.appendChild(kv("年化波动", volText(p)));
     box.appendChild(card);
-  } else if (d.portfolio_note) {
-    box.appendChild(el("div", "hint", d.portfolio_note));
   }
 
   if (d.hint) box.appendChild(el("div", "hint main", d.hint));
