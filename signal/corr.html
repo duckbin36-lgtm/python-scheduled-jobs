@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>品种相关性</title>
+<style>
+  :root{
+    --ink:#0f172a; --ink2:#475569; --muted:#94a3b8; --line:#e2e8f0;
+    --bg:#f1f5f9; --card:#ffffff; --accent:#0f766e; --accent-ink:#fff;
+    --up:#b91c1c; --down:#047857; --warn:#b45309; --warn-bg:#fffbeb;
+    --err:#b91c1c; --err-bg:#fef2f2; --ok:#047857; --ok-bg:#ecfdf5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-text-size-adjust:100%;}
+  .wrap{max-width:1080px;margin:0 auto;padding:20px 14px 42px;}
+  header{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;justify-content:space-between;}
+  header h1{margin:0;font-size:20px;letter-spacing:.3px;}
+  .meta{display:flex;gap:10px;flex-wrap:wrap;font-size:12px;color:var(--ink2);}
+  .nav-link{color:var(--accent);text-decoration:none;border-bottom:1px dashed currentColor;}
+  .nav-link:hover{opacity:.8;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:14px;overflow:hidden;}
+  .card-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:11px 13px;border-bottom:1px solid var(--line);}
+  .card-head h2{margin:0;font-size:15px;}
+  .card-head .muted{margin-left:auto}
+  .muted{color:var(--muted);font-size:12px}
+  .tabs{display:flex;gap:6px;padding:10px 13px 0;}
+  .tabs button{font:inherit;border:1px solid var(--line);background:#fff;color:var(--ink2);
+    border-radius:8px;padding:5px 12px;cursor:pointer;}
+  .tabs button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600;}
+  .matrix-wrap{overflow-x:auto;padding:10px 13px 13px;}
+  table.matrix{border-collapse:separate;border-spacing:2px;font-variant-numeric:tabular-nums;}
+  table.matrix th,table.matrix td{padding:6px 8px;font-size:12px;text-align:center;border-radius:6px;white-space:nowrap;}
+  table.matrix th{color:var(--ink2);font-weight:600;}
+  table.matrix th.corner{background:transparent;}
+  table.matrix th.col{max-width:96px;overflow:hidden;text-overflow:ellipsis;}
+  table.matrix th.row{text-align:left;background:#f8fafc;position:sticky;left:0;z-index:1;
+    max-width:110px;overflow:hidden;text-overflow:ellipsis;}
+  table.matrix td{min-width:56px;color:var(--ink);}
+  table.matrix td.na{color:var(--muted);background:#f8fafc;}
+  table.matrix td.strong{color:#fff;font-weight:600;}
+  table.matrix td.diag{background:#e2e8f0;color:var(--ink2);font-weight:600;}
+  .legend{display:flex;flex-wrap:wrap;gap:6px 14px;padding:0 13px 13px;font-size:12px;color:var(--ink2);}
+  .legend .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
+  .legend .sw.pos{background:rgba(185,28,28,.65);}
+  .legend .sw.neg{background:rgba(37,99,235,.65);}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:11px 13px;}
+  .bar label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2);}
+  input{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);
+    border-radius:8px;padding:7px 9px;min-width:0;}
+  input:focus{outline:2px solid #99f6e4;outline-offset:1px;border-color:#14b8a6;}
+  #password{width:130px;}
+  #code{width:96px;letter-spacing:1px;}
+  button{font:inherit;border-radius:8px;padding:7px 12px;cursor:pointer;
+    border:1px solid var(--line);background:#fff;color:var(--ink);}
+  button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600;}
+  button:disabled{opacity:.5;cursor:not-allowed;}
+  #status{margin:0 13px;font-size:13px;padding:0;display:none;white-space:pre-wrap;}
+  #status.show{display:block;padding:9px 11px;border-radius:8px;margin-bottom:10px;}
+  #status.warn{background:var(--warn-bg);color:var(--warn);border:1px solid #fde68a}
+  #status.err{background:var(--err-bg);color:var(--err);border:1px solid #fecaca}
+  #result{padding:0 13px 13px;}
+  .res-head{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin:2px 0 8px;}
+  .res-name{font-size:15px;font-weight:600;}
+  .tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 5px;}
+  table.res{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;}
+  table.res th{font-size:11px;color:var(--ink2);text-align:left;background:#f8fafc;padding:7px 8px;
+    border-bottom:1px solid var(--line);font-weight:600;}
+  table.res td{padding:7px 8px;border-bottom:1px solid #f1f5f9;font-size:13px;}
+  table.res td.num{text-align:right;}
+  table.res td.name{max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  table.res td.pos{color:var(--up);font-weight:600;}
+  table.res td.neg{color:#1d4ed8;font-weight:600;}
+  table.res td.na{color:var(--muted);}
+  .sub{margin-top:12px;padding:10px 11px;background:#f8fafc;border:1px solid var(--line);border-radius:10px;}
+  .sub-title{font-size:12px;color:var(--ink2);font-weight:600;margin-bottom:6px;}
+  .chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;}
+  .chip{font-size:11px;color:var(--ink2);background:#fff;border:1px solid var(--line);
+    border-radius:999px;padding:1px 8px;white-space:nowrap;}
+  .kv{display:flex;flex-wrap:wrap;gap:2px 8px;font-size:12.5px;color:var(--ink2);padding:3px 0;}
+  .kv .k{color:var(--muted);}
+  .kv .v{font-variant-numeric:tabular-nums;}
+  .hint{margin-top:10px;padding:8px 10px;border-radius:8px;background:var(--warn-bg);
+    border:1px solid #fde68a;color:var(--warn);font-size:13px;}
+  .hint.main{font-weight:600;}
+  .note{margin-top:8px;font-size:12px;color:var(--muted);line-height:1.65;}
+  .empty{padding:14px 0;color:var(--muted);font-size:13px;}
+  footer{margin-top:18px;color:var(--muted);font-size:12px;line-height:1.7;}
+  @media (max-width: 640px){
+    .wrap{padding:16px 10px 36px;}
+    .card-head{padding:11px 9px;}
+    .tabs,.matrix-wrap,.legend,.bar,#result{padding-left:9px;padding-right:9px;}
+    table.matrix th,table.matrix td{padding:5px 6px;font-size:11px;min-width:46px;}
+    #password{width:104px;}
+    #status{margin-left:9px;margin-right:9px;}
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>品种相关性</h1>
+    <div class="meta">
+      <span id="as-of">数据日：读取中…</span>
+      <a class="nav-link" href="./grid.html">← 网格监控</a>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>现有品种矩阵</h2>
+      <span id="matrix-meta" class="muted"></span>
+    </div>
+    <div class="tabs" id="tabs">
+      <button type="button" data-w="m3">3M</button>
+      <button type="button" data-w="m6" class="on">6M</button>
+      <button type="button" data-w="y1">1Y</button>
+    </div>
+    <div id="matrix-body" class="matrix-wrap"><div class="empty">读取中…</div></div>
+    <div class="legend">
+      <span><i class="sw pos"></i>正相关</span>
+      <span><i class="sw neg"></i>负相关</span>
+      <span>格子里是日收益率的相关系数；样本不足 40 天记 —</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>候选品种评估</h2>
+      <span class="muted">一次一只，按需计算</span>
+    </div>
+    <div class="bar">
+      <label>密码 <input id="password" type="password" autocomplete="current-password" placeholder="函数口令"></label>
+      <label><input id="remember" type="checkbox"> 记住</label>
+      <label>代码 <input id="code" inputmode="numeric" maxlength="6" placeholder="6 位代码"></label>
+      <button id="btn-eval" class="primary" type="button">评估</button>
+    </div>
+    <div id="status"></div>
+    <div id="result"><div class="empty">输入 6 位代码，看它和现有品种、现有组合的相关性，以及加入后波动率怎么变。</div></div>
+  </section>
+
+  <footer>
+    相关性用日收益率算（价格相关性会假高）；组合按未平仓持仓金额加权，没有持仓的品种不计入。
+    加入 5%/10% 的波动率是按历史收益直接模拟的，不是预测。这里只量化分散性，不判断是否低估。
+    矩阵每周日 20:00 更新；候选评估当天重复查同一只不重复取数。
+  </footer>
+</main>
+
+<script>
+"use strict";
+
+// 部署后替换成函数 HTTP 地址（与 grid.html 同一个函数）
+const FC_API_BASE = "https://stock-signal-odykozagme.cn-hangzhou.fcapp.run";
+// 数据在阿里云 OSS（对象公共读 + CORS），页面直接读，不经函数
+const DATA_BASE = "https://dsh-signal-data.oss-cn-hangzhou.aliyuncs.com/signal";
+const PWD_KEY = "stock_signal_corr_password";
+const REMEMBER_KEY = "stock_signal_corr_remember";
+const WINDOWS = ["m3", "m6", "y1"];
+
+const state = { data: null, window: "m6" };
+
+const $ = (id) => document.getElementById(id);
+
+function apiBase() {
+  const url = String(FC_API_BASE || "").trim().replace(/\/+$/, "");
+  if (!url || url.indexOf("<") === 0) return null;
+  return url;
+}
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function toast(text, kind) {
+  const box = $("status");
+  box.textContent = text || "";
+  box.className = text ? "show " + (kind || "warn") : "";
+}
+
+function fmtR(v) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "—";
+  return Number(v).toFixed(2);
+}
+
+function fmtPct(v) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "—";
+  return (Number(v) * 100).toFixed(1) + "%";
+}
+
+function fmtDeltaPct(v) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "—";
+  const n = Number(v);
+  return (n >= 0 ? "+" : "") + n.toFixed(2) + "%";
+}
+
+// 热力配色：红=正、蓝=负，透明度随 |r| 变深；字色靠 CSS .strong 翻白
+function heatStyle(r) {
+  if (r === null || r === undefined || isNaN(Number(r))) return "";
+  const a = Math.min(0.82, Math.max(0.07, Math.abs(Number(r)) * 0.85));
+  const rgb = Number(r) >= 0 ? "185,28,28" : "37,99,235";
+  return "background:rgba(" + rgb + "," + a.toFixed(3) + ")";
+}
+
+function heatClass(r) {
+  if (r === null || r === undefined || isNaN(Number(r))) return "na";
+  return Math.abs(Number(r)) >= 0.55 ? "strong" : "";
+}
+
+async function loadCorr() {
+  const box = $("matrix-body");
+  try {
+    const res = await fetch(DATA_BASE + "/correlation.json?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    state.data = await res.json();
+    renderMatrix();
+  } catch (e) {
+    $("as-of").textContent = "数据日：—";
+    box.textContent = "";
+    box.appendChild(el("div", "empty",
+      "相关性数据读取失败（周任务周日 20:00 生成）：" + e.message));
+  }
+}
+
+function renderMatrix() {
+  const d = state.data;
+  if (!d) return;
+  $("as-of").textContent = "数据日：" + (d.as_of || "—");
+  const win = (d.windows || {})[state.window];
+  const box = $("matrix-body");
+  box.textContent = "";
+  if (!win) {
+    box.appendChild(el("div", "empty", "这个窗口还没有数据"));
+    $("matrix-meta").textContent = "";
+    return;
+  }
+  const codes = d.codes || [];
+  const names = d.names || {};
+  const matrix = win.matrix || [];
+  const samples = win.samples || [];
+  if (!codes.length) {
+    box.appendChild(el("div", "empty", "还没有可计算的品种"));
+    return;
+  }
+  const table = el("table", "matrix");
+  const thead = el("thead");
+  const hr = el("tr");
+  hr.appendChild(el("th", "corner", ""));
+  codes.forEach((c) => {
+    const th = el("th", "col", names[c] || c);
+    th.title = names[c] ? names[c] + " " + c : c;
+    hr.appendChild(th);
+  });
+  thead.appendChild(hr);
+  table.appendChild(thead);
+  const tbody = el("tbody");
+  codes.forEach((rc, i) => {
+    const tr = el("tr");
+    const th = el("th", "row", names[rc] || rc);
+    th.title = names[rc] ? names[rc] + " " + rc : rc;
+    tr.appendChild(th);
+    codes.forEach((cc, j) => {
+      const v = matrix[i] ? matrix[i][j] : null;
+      const n = samples[i] ? samples[i][j] : null;
+      let td;
+      if (i === j) {
+        td = el("td", "diag", "1.00");
+      } else {
+        td = el("td", heatClass(v), fmtR(v));
+        td.style.cssText = heatStyle(v);
+        td.title = (names[rc] || rc) + " × " + (names[cc] || cc) +
+          (n ? "　样本 " + n + " 天" : "　样本不足");
+      }
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  box.appendChild(table);
+  $("matrix-meta").textContent = (win.label || state.window) +
+    " 窗口 · 样本 " + (win.n || 0) + " 天 · " + (win.start || "—") + " ~ " + (win.end || "—");
+}
+
+function setWindow(w) {
+  if (WINDOWS.indexOf(w) < 0) return;
+  state.window = w;
+  const tabs = $("tabs").querySelectorAll("button");
+  for (let i = 0; i < tabs.length; i++) {
+    const on = tabs[i].getAttribute("data-w") === w;
+    tabs[i].className = on ? "on" : "";
+  }
+  renderMatrix();
+}
+
+function kv(label, value) {
+  const row = el("div", "kv");
+  row.appendChild(el("span", "k", label));
+  row.appendChild(el("span", "v", value));
+  return row;
+}
+
+function volText(p) {
+  if (p.vol === null || p.vol === undefined) return "样本不足，算不了";
+  return fmtPct(p.vol) +
+    " → 加 5% 后 " + fmtPct(p.vol_add5) + "（" + fmtDeltaPct(p.dvol5_pct) + "）" +
+    "，加 10% 后 " + fmtPct(p.vol_add10) + "（" + fmtDeltaPct(p.dvol10_pct) + "）";
+}
+
+function renderResult(d) {
+  const box = $("result");
+  box.textContent = "";
+  const head = el("div", "res-head");
+  head.appendChild(el("span", "res-name", (d.name ? d.name + " " : "") + d.code));
+  if (d.as_of) head.appendChild(el("span", "muted", "矩阵数据日 " + d.as_of));
+  if (d.cached) head.appendChild(el("span", "tag", "当天缓存"));
+  box.appendChild(head);
+  if (d.existing) box.appendChild(el("div", "hint", "这个品种已经在现有品种里了"));
+  if (d.insufficient) box.appendChild(el("div", "hint warn", "可用样本不足 40 个交易日，结果只能参考"));
+
+  const table = el("table", "res");
+  const hr = el("tr");
+  ["品种", "1Y r", "6M r", "1Y 样本"].forEach((x) => hr.appendChild(el("th", "", x)));
+  table.appendChild(hr);
+  (d.vs || []).forEach((row) => {
+    const tr = el("tr");
+    tr.appendChild(el("td", "name", row.name || row.code));
+    const v1 = row.r_y1;
+    let cls = "num";
+    if (v1 === null || v1 === undefined) cls += " na";
+    else cls += v1 >= 0 ? " pos" : " neg";
+    tr.appendChild(el("td", cls, fmtR(v1)));
+    tr.appendChild(el("td", "num", fmtR(row.r_m6)));
+    tr.appendChild(el("td", "num muted", row.n_y1 || 0));
+    table.appendChild(tr);
+  });
+  box.appendChild(table);
+
+  if (d.portfolio) {
+    const p = d.portfolio;
+    const card = el("div", "sub");
+    card.appendChild(el("div", "sub-title", "与按持仓金额加权的组合"));
+    const chips = el("div", "chips");
+    (p.weights || []).forEach((w) => {
+      chips.appendChild(el("span", "chip",
+        (w.name || w.code) + " " + (Number(w.weight) * 100).toFixed(1) + "%"));
+    });
+    card.appendChild(chips);
+    card.appendChild(kv("与组合 1Y", "r = " + fmtR(p.corr_y1) + "（样本 " + (p.n_y1 || 0) + " 天）"));
+    card.appendChild(kv("与组合 6M", "r = " + fmtR(p.corr_m6) + "（样本 " + (p.n_m6 || 0) + " 天）"));
+    card.appendChild(kv("年化波动", volText(p)));
+    box.appendChild(card);
+  } else if (d.portfolio_note) {
+    box.appendChild(el("div", "hint", d.portfolio_note));
+  }
+
+  if (d.hint) box.appendChild(el("div", "hint main", d.hint));
+  if (d.note) box.appendChild(el("div", "note", d.note));
+}
+
+async function evaluate() {
+  const code = ($("code").value || "").trim();
+  const password = $("password").value;
+  if (!/^\d{6}$/.test(code)) { toast("请输入 6 位数字代码", "err"); return; }
+  if (!password) { toast("请先填密码", "err"); return; }
+  const base = apiBase();
+  if (!base) { toast("接口地址未配置（FC_API_BASE）", "err"); return; }
+  const btn = $("btn-eval");
+  btn.disabled = true;
+  toast("取这一只候选的日 K 并计算…", "warn");
+  try {
+    const res = await fetch(base + "/corr/eval", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: password, code: code }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) throw new Error("密码不对");
+    if (res.status === 503) throw new Error("服务端没有配置密码（CONFIG_PASSWORD）");
+    if (!res.ok || data.ok === false) throw new Error(data.error || ("HTTP " + res.status));
+    persistPassword();
+    renderResult(data);
+    toast("", "");
+  } catch (e) {
+    toast("评估失败：" + e.message, "err");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// 「记住」：勾选才存密码，取消勾选立刻清掉；勾选状态单独存一个标记，刷新后保持
+function persistPassword() {
+  const pwd = $("password").value;
+  if ($("remember").checked) {
+    localStorage.setItem(REMEMBER_KEY, "true");
+    if (pwd) localStorage.setItem(PWD_KEY, pwd);
+  } else {
+    localStorage.setItem(REMEMBER_KEY, "false");
+    localStorage.removeItem(PWD_KEY);
+  }
+}
+
+$("tabs").addEventListener("click", (ev) => {
+  const btn = ev.target && ev.target.closest ? ev.target.closest("button[data-w]") : null;
+  if (btn) setWindow(btn.getAttribute("data-w"));
+});
+$("btn-eval").addEventListener("click", evaluate);
+$("remember").addEventListener("change", persistPassword);
+$("code").addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") evaluate();
+});
+
+(function init() {
+  // 只有上次勾了「记住」才回填密码并保持勾选；取消过就是未勾选、密码为空
+  const enabled = localStorage.getItem(REMEMBER_KEY) !== "false";
+  $("remember").checked = enabled;
+  if (enabled) {
+    const saved = localStorage.getItem(PWD_KEY);
+    if (saved) $("password").value = saved;
+  } else {
+    localStorage.removeItem(PWD_KEY);
+  }
+  loadCorr();
+})();
+</script>
+</body>
+</html>
