@@ -109,6 +109,18 @@
   .sheet .status{font-size:12.5px;width:100%;min-height:16px}
   .sheet .status.err{color:#b91c1c;background:none;border:0;padding:0;margin:0}
   .sheet .status.ok{color:var(--accent)}
+  /* 手填腿（日经225）区块 */
+  .mblock{border-top:1px dashed var(--line);margin-top:14px;padding-top:12px}
+  .mblock .mhead{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:13px}
+  .mblock .mhead b{font-weight:600}
+  .mblock .mhead span{color:var(--muted);font-size:11.5px}
+  .mblock .mrow{display:grid;grid-template-columns:88px 1fr 88px 1fr;gap:8px;align-items:center;margin-top:8px}
+  .mblock .mrow label{font-size:12.5px;color:var(--ink2)}
+  .mblock input{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px;
+    font-size:14px;font-variant-numeric:tabular-nums;background:#fff}
+  .lp{display:inline-block;margin-left:4px;padding:0 4px;border:1px solid #f59e0b;border-radius:4px;
+    font-size:10px;line-height:14px;color:#b45309;vertical-align:2px;white-space:nowrap}
+  .mblock .msub{color:var(--muted);font-size:11.5px;margin-top:6px;line-height:1.6}
   /* 全站统一密码：没记住时的轻量输入弹窗 */
   .pwd-mask{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
     background:rgba(15,23,42,.45);padding:20px}
@@ -220,6 +232,7 @@
     </div>
     <div class="sb">
       <div class="plist" id="plist"></div>
+      <div id="plist-manual"></div>
     </div>
     <div class="sf">
       <span class="sf-hint">密码全站通用，保存时自动使用；没记住会问一次</span>
@@ -243,7 +256,8 @@
   }
   var el = function(id){ return document.getElementById(id); };
 
-  var state = {payload: null, pos: {updated: "", legs: {}}};
+  var state = {payload: null, pos: {updated: "", legs: {}},
+               manual: {updated: "", legs: {}}, local: {}};
 
   function fmt(v){ return (v === null || v === undefined || v === "") ? "—" : String(v); }
   function num(v){ return (v === null || v === undefined) ? "—" : Number(v).toFixed(2); }
@@ -386,6 +400,29 @@
     return item;
   }
 
+  // ---- 手填腿（日经225）----
+  function isManualRow(r){ return String(r["来源"] || "").indexOf("手填") === 0; }
+  function manualOf(name){
+    var legs = (state.manual && state.manual.legs) || {};
+    return legs[name] || null;
+  }
+  function numOrNull(v){
+    if (v === null || v === undefined) return null;
+    var s = String(v).trim();
+    if (s === "") return null;
+    var x = Number(s);
+    return isNaN(x) ? null : Math.max(0, Math.min(100, x));
+  }
+  // 与云函数同公式：clamp(round((60·PE + 40·PB)/100), 1, 100)，缺一项按剩余权重归一
+  function manualScore(pe, pb){
+    var num = 0, den = 0;
+    if (pe !== null) { num += 60 * pe; den += 60; }
+    if (pb !== null) { num += 40 * pb; den += 40; }
+    if (!den) return null;
+    var s = Math.floor(num / den + 0.5 + 1e-9);
+    return Math.max(1, Math.min(100, s));
+  }
+
   function histOf(payload, name){
     var hs = (payload.history || []).slice();
     var out = [];
@@ -446,14 +483,19 @@
     return ["PE", "PB", "PS"];
   }
 
-  // 返回 {date: 原因|null, miss: 缺失指标数组}
+  // 返回 {date: 原因|null, miss: 缺失指标数组, unfilled: 手填腿没填}
   function rowIssues(payload, r){
-    var out = {date: null, miss: []};
+    var out = {date: null, miss: [], unfilled: false};
+    if (isManualRow(r)) {
+      // 手填腿不参与「数据日 ≠ 页顶」比对；只有一次都没填才报
+      var ms = r["得分"];
+      if (ms === null || ms === undefined) out.unfilled = true;
+      return out;
+    }
     var d = String(fmt(r["数据日"]));
     var top = String(fmt(payload.data_date));
     if (d === "—" || d === "") {
-      out.date = String(r["来源"] || "").indexOf("手填") === 0
-        ? "手填，无自动数据日" : "数据日未知（页顶 " + top + "）";
+      out.date = "数据日未知（页顶 " + top + "）";
     } else if (d !== top) {
       out.date = "数据日 " + d + "，页顶 " + top;
     }
@@ -514,21 +556,25 @@
     tbody.innerHTML = "";
     legs.forEach(function(r, idx){
       var s = r["得分"];
+      var lp = state.local[r["品种"]];
+      var preview = (lp !== null && lp !== undefined);
+      var sShow = preview ? lp : s;
       var mine = myPos(r["品种"]);
-      var n = (mine === null) ? null : notice(s, mine);
+      var n = (mine === null) ? null : notice(sShow, mine);
       if (n) nAlert++;
       var tr = document.createElement("tr");
       tr.className = "main";
       tr.dataset.idx = String(idx);
-      var w = (s === null || s === undefined) ? 0 : Math.max(0, Math.min(100, s));
+      var w = (sShow === null || sShow === undefined) ? 0 : Math.max(0, Math.min(100, sShow));
       var issue = rowIssues(payload, r);
       var issueText = [];
       if (issue.date) issueText.push(issue.date);
       if (issue.miss.length) issueText.push(issue.miss.join("、") + " 缺失");
       if (issue.date) dateWarn.push(fmt(r["品种"]) + "（" + issue.date + "）");
       if (issue.miss.length) missWarn.push(fmt(r["品种"]) + "（" + issue.miss.join("、") + "）");
-      var mark = issueText.length
-        ? '<span class="warnmark" title="' + esc(issueText.join("；")) + '">⚠</span>' : "";
+      if (issue.unfilled) missWarn.push(fmt(r["品种"]) + "（未填）");
+      var mark = (issueText.length || issue.unfilled)
+        ? '<span class="warnmark" title="' + esc(issueText.length ? issueText.join("；") : "未填 PE/PB 百分位") + '">⚠</span>' : "";
       var tipCell = n
         ? '<span class="tag ' + (n.dir === "加仓" ? "add" : "cut") + '" title="你在 '
           + n.mine + ' 档，当前 ' + n.cur + ' 档（估值 ' + n.score + ' 分）">'
@@ -537,10 +583,12 @@
       tr.innerHTML =
         '<td class="leg l">' + mark + esc(fmt(r["腿"])) + '</td>'
         + '<td class="nm l">' + esc(fmt(r["品种"])) + '</td>'
-        + '<td class="score">' + fmt(s) + '<span class="bar"><i style="width:' + w + '%"></i></span></td>'
+        + '<td class="score">' + fmt(sShow)
+          + (preview ? '<span class="lp" title="本地预览（明早 09:20 云端重算）">预览</span>' : '')
+          + '<span class="bar"><i style="width:' + w + '%"></i></span></td>'
         + '<td class="mine" title="' + (mine === null ? "" : posBand(mine) + " 档") + '">'
           + (mine === null ? "—" : "<b>" + esc(mine) + "</b>") + '</td>'
-        + '<td class="l"><span class="band">' + band(s) + '</span></td>'
+        + '<td class="l"><span class="band">' + band(sShow) + '</span></td>'
         + '<td class="tip">' + tipCell + '</td>'
         + '<td class="prem">' + premCell(r) + '</td>'
         + '<td class="pct">' + num(r.PE) + '</td>'
@@ -718,7 +766,12 @@ function siteGate(onReady) {
       return r.json().then(function(b){ return (b && b.data) || b; });
     })
       .catch(function(){ return {ok: false, positions: {updated: "", legs: {}}}; });
-    Promise.all([v, p])
+    var m = gatePost("/manual", {password: pwd}).then(function(r){
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json().then(function(b){ return (b && b.data) || b; });
+    })
+      .catch(function(){ return {ok: false, manual: {updated: "", legs: {}}}; });
+    Promise.all([v, p, m])
       .then(function(res){
         var payload = res[0];
         // OSS 直接存 {"updated","legs"}；函数接口回 {"ok","positions"}。两种都认。
@@ -726,6 +779,11 @@ function siteGate(onReady) {
         var pos = raw.positions || raw;
         if (!pos || !pos.legs) pos = {updated: "", legs: {}};
         state.pos = pos;
+        var mraw = res[2] || {};
+        var man = mraw.manual || mraw;
+        if (!man || !man.legs) man = {updated: "", legs: {}};
+        state.manual = man;
+        state.local = {};              // 刷新后一律以云端 JSON 为准
         render(payload);
         // 面板开着但还没渲染（数据来得比点击晚）就补一次
         if (!el("mask").classList.contains("hidden")
@@ -766,8 +824,63 @@ function siteGate(onReady) {
     el("pwd").value = "";
     setStatus("");
     el("mask").classList.remove("hidden");
+    renderManualBox(legs);
     var first = el("plist").querySelector("input");
     if (first) first.focus();
+  }
+
+  // 手填腿（日经225）的 PE/PB 百分比输入块
+  function mkManualField(id, name, key, label, val){
+    var lab = document.createElement("label");
+    lab.setAttribute("for", id);
+    lab.textContent = label;
+    var inp = document.createElement("input");
+    inp.id = id;
+    inp.type = "number";
+    inp.min = "0";
+    inp.max = "100";
+    inp.step = "0.1";
+    inp.placeholder = "0~100";
+    inp.setAttribute("autocomplete", "off");
+    inp.value = val;
+    inp.dataset.manual = key;
+    inp.dataset.name = name;
+    return [lab, inp];
+  }
+
+  function renderManualBox(legs){
+    var box = el("plist-manual");
+    if (!box) return;
+    box.innerHTML = "";
+    (legs || []).forEach(function(r){
+      if (!isManualRow(r)) return;
+      var name = r["品种"];
+      var mv = manualOf(name) || {};
+      var pe = (mv.pe === undefined || mv.pe === null) ? "" : String(mv.pe);
+      var pb = (mv.pb === undefined || mv.pb === null) ? "" : String(mv.pb);
+      var last = mv.updated ? ("上次填写 " + mv.updated) : "还没填过（空着 = 这条不计分）";
+      var div = document.createElement("div");
+      div.className = "mblock";
+      var head = document.createElement("div");
+      head.className = "mhead";
+      var hb = document.createElement("b");
+      hb.textContent = "手动估值 · " + fmt(name);
+      var hs = document.createElement("span");
+      hs.textContent = last;
+      head.appendChild(hb);
+      head.appendChild(hs);
+      div.appendChild(head);
+      var row = document.createElement("div");
+      row.className = "mrow";
+      mkManualField("m-pe", name, "pe", "PE 百分位", pe).forEach(function(x){ row.appendChild(x); });
+      mkManualField("m-pb", name, "pb", "PB 百分位", pb).forEach(function(x){ row.appendChild(x); });
+      div.appendChild(row);
+      var sub = document.createElement("div");
+      sub.className = "msub";
+      sub.textContent = "没有免费自动源，自己填；得分仍按 60/40 原公式算，填完保存后先给本地预览，明早 09:20 云端重算。";
+      div.appendChild(sub);
+      box.appendChild(div);
+    });
   }
 
   function closeSheet(){ el("mask").classList.add("hidden"); }
@@ -793,25 +906,72 @@ function siteGate(onReady) {
       if (raw === oldStr) return;           // 没改动就不提交
       legs[name] = raw === "" ? null : Number(raw);
     });
-    if (!Object.keys(legs).length) { setStatus("没有改动", "err"); return; }
+    var manual = {};
+    Array.prototype.forEach.call(el("plist-manual").querySelectorAll("input"), function(inp){
+      if (!inp.dataset || !inp.dataset.manual) return;
+      var name = inp.dataset.name;
+      if (!manual[name]) manual[name] = {};
+      manual[name][inp.dataset.manual] = inp.value === "" ? null : numOrNull(inp.value);
+    });
+    var manualEdits = {};
+    Object.keys(manual).forEach(function(name){
+      var mv = manualOf(name) || {};
+      var pe = (mv.pe === undefined) ? null : mv.pe;
+      var pb = (mv.pb === undefined) ? null : mv.pb;
+      var next = manual[name];
+      var npe = next.pe === undefined ? pe : next.pe;
+      var npb = next.pb === undefined ? pb : next.pb;
+      if (npe !== pe || npb !== pb) manualEdits[name] = {pe: npe, pb: npb};
+    });
+    if (!Object.keys(legs).length && !Object.keys(manualEdits).length) {
+      setStatus("没有改动", "err"); return;
+    }
     el("btn-save").disabled = true;
     setStatus("保存中…");
-    fetch(FC_API_BASE.replace(/\/+$/, "") + "/positions", {
-      method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({password: pwd, legs: legs})
-    }).then(function(res){
-      return res.json().then(function(body){ return {status: res.status, body: body}; });
-    }).then(function(r){
-      if (r.status === 401) { forgetPwd(); throw new Error("密码不正确，请重试"); }
-      if (r.status === 503) throw new Error("函数没配密码（CONFIG_PASSWORD）");
-      if (!r.body || r.body.ok !== true) throw new Error((r.body && r.body.error) || ("HTTP " + r.status));
-      state.pos = r.body.positions || {updated: "", legs: {}};
-      closeSheet();
-      if (state.payload) render(state.payload);
-    }).catch(function(e){
-      setStatus(e.message, "err");
-    }).then(function(){ el("btn-save").disabled = false; });
+    var fails = [], done = 0;
+    try {
+      if (Object.keys(legs).length) {
+        var r1 = await fetch(FC_API_BASE.replace(/\/+$/, "") + "/positions", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({password: pwd, legs: legs})
+        });
+        var b1 = await r1.json().catch(function(){ return {}; });
+        if (r1.status === 401) { forgetPwd(); throw new Error("密码不正确"); }
+        if (r1.status === 503) throw new Error("函数没配密码（CONFIG_PASSWORD）");
+        if (!b1 || b1.ok !== true) throw new Error((b1 && b1.error) || ("HTTP " + r1.status));
+        state.pos = b1.positions || {updated: "", legs: {}};
+        done++;
+      }
+      if (Object.keys(manualEdits).length) {
+        var r2 = await fetch(FC_API_BASE.replace(/\/+$/, "") + "/manual", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({password: pwd, legs: manualEdits})
+        });
+        var b2 = await r2.json().catch(function(){ return {}; });
+        if (r2.status === 401) { forgetPwd(); throw new Error("密码不正确"); }
+        if (r2.status === 503) throw new Error("函数没配密码（CONFIG_PASSWORD）");
+        if (!b2 || b2.ok !== true) throw new Error((b2 && b2.error) || ("HTTP " + r2.status));
+        state.manual = b2.manual || {updated: "", legs: {}};
+        // 本地预览：按同一公式先算，页面立刻能看到效果
+        Object.keys(manualEdits).forEach(function(name){
+          var it = (state.manual.legs || {})[name] || {};
+          var sc = manualScore(numOrNull(it.pe), numOrNull(it.pb));
+          if (sc === null) delete state.local[name]; else state.local[name] = sc;
+        });
+        done++;
+      }
+    } catch (e) {
+      fails.push(e.message);
+    }
+    if (fails.length) {
+      setStatus("保存失败：" + fails.join("；"), "err");
+      el("btn-save").disabled = false;
+      return;
+    }
+    closeSheet();
+    if (state.payload) render(state.payload);
+    setStatus("", "ok");
+    el("btn-save").disabled = false;
   }
 
   el("btn-gear").addEventListener("click", openSheet);
