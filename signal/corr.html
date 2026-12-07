@@ -85,6 +85,9 @@
   #result{padding:0 13px 13px;}
   .res-head{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin:2px 0 8px;}
   .res-name{font-size:15px;font-weight:600;}
+  .res-code{font-size:13px;color:var(--ink2);letter-spacing:.5px;font-variant-numeric:tabular-nums;}
+  .res-noname{margin:0 0 8px;padding:8px 10px;border:1px solid #fde68a;background:var(--warn-bg);
+    color:var(--warn);border-radius:8px;font-size:12.5px;line-height:1.6;}
   .tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 5px;}
   table.res{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;table-layout:fixed;}
   table.res th{font-size:11px;color:var(--ink2);background:#f8fafc;padding:7px 8px;
@@ -586,10 +589,21 @@ function renderResult(d) {
   const box = $("result");
   box.textContent = "";
   const head = el("div", "res-head");
-  head.appendChild(el("span", "res-name", (d.name ? d.name + " " : "") + d.code));
+  const name = String(d.name || "").trim();
+  const code = String(d.code || "");
+  if (name) {
+    head.appendChild(el("span", "res-name", name));
+    head.appendChild(el("span", "res-code", code));
+  } else {
+    head.appendChild(el("span", "res-name", code));
+  }
   if (d.as_of) head.appendChild(el("span", "muted", "矩阵数据日 " + d.as_of));
   if (d.cached) head.appendChild(el("span", "tag", "当天缓存"));
   box.appendChild(head);
+  if (!name) {
+    box.appendChild(el("div", "res-noname",
+      "没有识别到品种名称：代码可能输错，或行情源暂时没返回"));
+  }
   if (d.existing) box.appendChild(el("div", "hint", "这个品种就在 20 条腿里"));
   if (d.insufficient) box.appendChild(el("div", "hint", "可用样本不足 40 个交易日，结果只能参考"));
 
