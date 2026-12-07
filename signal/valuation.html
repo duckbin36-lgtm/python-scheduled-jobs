@@ -98,8 +98,10 @@
   .plist input:focus{outline:none;border-color:var(--accent)}
   .sheet .sf{display:flex;flex-wrap:wrap;gap:10px;align-items:center;
              padding:12px 16px;border-top:1px solid var(--line);background:#f8fafc}
-  .sheet .sf input[type=password]{flex:1 1 160px;font:inherit;font-size:13px;padding:6px 9px;
-    border:1px solid var(--line);border-radius:7px}
+  .sheet .sf .sf-hint{flex:1 1 auto;font-size:12px;color:var(--muted)}
+  /* 只用于吸收浏览器自动填充的隐藏字段，不再给用户看 */
+  .sheet .sf input.pwd-dummy{position:absolute;width:1px;height:1px;opacity:0;
+    pointer-events:none;border:0;padding:0;margin:0}
   .sheet .sf button{font:inherit;font-size:13px;padding:6px 14px;border-radius:8px;cursor:pointer;
     border:1px solid var(--accent);background:var(--accent);color:var(--accent-ink)}
   .sheet .sf button.ghost{background:#fff;color:var(--ink2);border-color:var(--line)}
@@ -107,6 +109,21 @@
   .sheet .status{font-size:12.5px;width:100%;min-height:16px}
   .sheet .status.err{color:#b91c1c;background:none;border:0;padding:0;margin:0}
   .sheet .status.ok{color:var(--accent)}
+  /* 全站统一密码：没记住时的轻量输入弹窗 */
+  .pwd-mask{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
+    background:rgba(15,23,42,.45);padding:20px}
+  .pwd-dialog{width:100%;max-width:340px;background:#fff;border-radius:12px;padding:18px 18px 14px;
+    box-sizing:border-box}
+  .pwd-title{font-size:15px;font-weight:600;color:var(--ink)}
+  .pwd-sub{font-size:12px;color:var(--muted);margin-top:3px}
+  .pwd-input{width:100%;box-sizing:border-box;margin-top:10px;font:inherit;font-size:14px;padding:8px 9px;
+    border:1px solid var(--line);border-radius:8px}
+  .pwd-remember{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--ink2)}
+  .pwd-err{min-height:16px;margin-top:4px;font-size:12px;color:#b91c1c}
+  .pwd-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+  .pwd-actions button{font:inherit;padding:7px 14px;font-size:13px;border-radius:8px;cursor:pointer;
+    border:1px solid var(--line);background:#fff;color:var(--ink)}
+  .pwd-actions .pwd-ok{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 
   @media (max-width:720px){
     th.pct,td.pct{display:none}
@@ -190,8 +207,9 @@
       <div class="plist" id="plist"></div>
     </div>
     <div class="sf">
-      <input id="pwd" type="password" name="pos-edit-pass" autocomplete="new-password"
-             spellcheck="false" placeholder="密码（保存时填写）">
+      <span class="sf-hint">密码全站通用，保存时自动使用；没记住会问一次</span>
+      <input id="pwd" class="pwd-dummy" type="password" name="pos-edit-pass" autocomplete="new-password"
+             tabindex="-1" aria-hidden="true">
       <button id="btn-save" type="button">保存</button>
       <button id="btn-cancel" class="ghost" type="button">取消</button>
       <div class="status" id="pstatus"></div>
@@ -223,6 +241,94 @@
     if (s >= 30) return "中性";
     if (s >= 10) return "低";
     return "极低";
+  }
+
+  // ---- 全站统一密码（与 grid/corr/edit 同一份 key 和逻辑） ----
+  var PWD_KEY = "stock_signal_pwd";
+  var REMEMBER_KEY = "stock_signal_pwd_remember";
+  var LEGACY_KEYS = [
+    ["stock_signal_grid_password", "stock_signal_grid_remember"],
+    ["stock_signal_corr_password", "stock_signal_corr_remember"],
+    ["stock_signal_edit_password", "stock_signal_edit_remember"]
+  ];
+  var sessionPwd = "";
+
+  function rememberEnabled(){ return localStorage.getItem(REMEMBER_KEY) !== "0"; }
+
+  function migratePwd(){
+    var have = localStorage.getItem(PWD_KEY) || sessionStorage.getItem(PWD_KEY);
+    var legacy = "";
+    LEGACY_KEYS.forEach(function(pair){
+      if (!legacy) legacy = localStorage.getItem(pair[0]) || sessionStorage.getItem(pair[0]) || "";
+      localStorage.removeItem(pair[0]);
+      sessionStorage.removeItem(pair[0]);
+      localStorage.removeItem(pair[1]);
+    });
+    if (have || !legacy) return;
+    localStorage.setItem(PWD_KEY, legacy);
+    localStorage.setItem(REMEMBER_KEY, "1");
+  }
+
+  function loadPwd(){
+    migratePwd();
+    sessionPwd = localStorage.getItem(PWD_KEY) || sessionStorage.getItem(PWD_KEY) || "";
+    return sessionPwd;
+  }
+
+  function savePwd(pwd, remember){
+    pwd = String(pwd || "").trim();
+    localStorage.removeItem(PWD_KEY);
+    sessionStorage.removeItem(PWD_KEY);
+    localStorage.setItem(REMEMBER_KEY, remember ? "1" : "0");
+    sessionPwd = "";
+    if (!pwd) return "";
+    (remember ? localStorage : sessionStorage).setItem(PWD_KEY, pwd);
+    sessionPwd = pwd;
+    return pwd;
+  }
+
+  function forgetPwd(){
+    sessionPwd = "";
+    localStorage.removeItem(PWD_KEY);
+    sessionStorage.removeItem(PWD_KEY);
+  }
+
+  // 没记住密码时的轻量弹窗；确定返回密码（按勾选写入统一存储），取消返回 null
+  function askPwd(){
+    return new Promise(function(resolve){
+      var mask = document.createElement("div");
+      mask.className = "pwd-mask";
+      mask.innerHTML =
+        '<div class="pwd-dialog" role="dialog" aria-modal="true">' +
+          '<div class="pwd-title">需要页面密码</div>' +
+          '<div class="pwd-sub">全站共用一份密码，输入后其他页面也能用</div>' +
+          '<input class="pwd-input" type="password" autocomplete="current-password" placeholder="页面密码">' +
+          '<label class="pwd-remember"><input type="checkbox" checked> 记住密码（全站通用）</label>' +
+          '<div class="pwd-err"></div>' +
+          '<div class="pwd-actions"><button type="button" class="pwd-cancel">取消</button>' +
+          '<button type="button" class="pwd-ok">确定</button></div>' +
+        '</div>';
+      document.body.appendChild(mask);
+      var input = mask.querySelector(".pwd-input");
+      var chk = mask.querySelector(".pwd-remember input");
+      var err = mask.querySelector(".pwd-err");
+      chk.checked = rememberEnabled();
+      var close = function(val){ mask.remove(); resolve(val); };
+      var ok = function(){
+        var v = String(input.value || "").trim();
+        if (!v) { err.textContent = "请输入密码"; input.focus(); return; }
+        savePwd(v, chk.checked);
+        close(v);
+      };
+      mask.querySelector(".pwd-ok").addEventListener("click", ok);
+      mask.querySelector(".pwd-cancel").addEventListener("click", function(){ close(null); });
+      mask.addEventListener("click", function(e){ if (e.target === mask) close(null); });
+      input.addEventListener("keydown", function(e){
+        if (e.key === "Enter") { e.preventDefault(); ok(); }
+        else if (e.key === "Escape") { e.preventDefault(); close(null); }
+      });
+      setTimeout(function(){ input.focus(); }, 0);
+    });
   }
 
   // ---- 档位规则（与云函数 positions.py 同一口径）----
@@ -527,7 +633,8 @@
     el("pwd").value = "";
     setStatus("");
     el("mask").classList.remove("hidden");
-    el("pwd").focus();
+    var first = el("plist").querySelector("input");
+    if (first) first.focus();
   }
 
   function closeSheet(){ el("mask").classList.add("hidden"); }
@@ -538,9 +645,12 @@
     s.className = "status" + (kind ? " " + kind : "");
   }
 
-  function save(){
-    var pwd = el("pwd").value;
-    if (!pwd) { setStatus("请先填密码", "err"); el("pwd").focus(); return; }
+  async function save(){
+    var pwd = loadPwd();
+    if (!pwd) {
+      pwd = await askPwd();
+      if (!pwd) { setStatus("已取消保存", "err"); return; }
+    }
     var legs = {};
     Array.prototype.forEach.call(el("plist").querySelectorAll("input"), function(inp){
       var name = inp.dataset.name;
@@ -560,7 +670,7 @@
     }).then(function(res){
       return res.json().then(function(body){ return {status: res.status, body: body}; });
     }).then(function(r){
-      if (r.status === 401) throw new Error("密码不正确");
+      if (r.status === 401) { forgetPwd(); throw new Error("密码不正确，请重试"); }
       if (r.status === 503) throw new Error("函数没配密码（CONFIG_PASSWORD）");
       if (!r.body || r.body.ok !== true) throw new Error((r.body && r.body.error) || ("HTTP " + r.status));
       state.pos = r.body.positions || {updated: "", legs: {}};
@@ -580,6 +690,7 @@
     if (e.key === "Escape" && !el("mask").classList.contains("hidden")) closeSheet();
   });
 
+  loadPwd();   // 迁移旧 key + 读取全站统一密码
   load();
   document.addEventListener("visibilitychange", function(){
     if (!document.hidden) load();
