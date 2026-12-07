@@ -65,6 +65,33 @@
   .symbol-sig{display:inline-flex;flex-wrap:wrap;gap:2px 6px;font-size:12px;color:var(--ink2);}
   .symbol-sig .hot{color:var(--up);font-weight:700;}
   .symbol-sig .sep{color:var(--muted);}
+  /* 监控品种：未持仓也要看得到上下边界（与持仓同口径，来自 14:00 快照） */
+  .watch-card{padding:12px 14px;}
+  .watch-card .card-head{margin-bottom:6px;}
+  .watch-sub{font-size:11px;color:var(--muted);margin-left:auto;text-align:right;}
+  .watch-hint{display:none;font-size:11px;color:var(--muted);}
+  .watch-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+  table.watch{width:100%;border-collapse:collapse;font-size:12px;min-width:560px;}
+  table.watch th,table.watch td{padding:6px;border-bottom:1px solid var(--line);
+    white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums;}
+  table.watch th{font-size:11px;font-weight:600;color:var(--ink2);background:#f8fafc;}
+  table.watch th:first-child,table.watch td:first-child{text-align:left;position:sticky;left:0;
+    background:var(--card);z-index:1;}
+  table.watch tr:last-child td{border-bottom:none;}
+  table.watch .w-name{font-weight:600;color:var(--ink);}
+  table.watch .w-code{color:var(--muted);font-size:10px;margin-left:4px;}
+  table.watch .w-state{text-align:right;white-space:nowrap;}
+  table.watch .w-hot{color:var(--up);font-weight:600;}
+  table.watch .w-pending{color:#b45309;font-weight:600;}
+  table.watch .w-todo{color:var(--muted);}
+  @media (max-width:640px){
+    table.watch{min-width:520px;}
+    table.watch th,table.watch td{padding:5px;font-size:11px;}
+    .watch-card{padding:10px 12px;}
+    /* 窄屏标题行：说明文字放到标题下面，不能因为 h2 设了 order:1 而跑到标题上面 */
+    .watch-card .card-head .watch-sub{order:2;flex:1 1 100%;margin-left:0;text-align:left;}
+    .watch-hint{display:block;order:3;flex:1 1 100%;}
+  }
   /* 上次买入：账户标题行显示距最近一笔买入多少天 */
   .last-buy{font-size:11px;color:var(--muted);white-space:nowrap;margin-left:8px;}
   .last-buy b{color:var(--ink2);font-weight:600;}
@@ -258,6 +285,18 @@
 
   <div id="status"></div>
   <div id="save-warn" class="save-warn hidden"></div>
+
+  <section id="watch-panel" class="card watch-card hidden">
+    <div class="card-head">
+      <h2>监控品种</h2>
+      <span id="watch-sub" class="watch-sub"></span>
+      <span class="watch-hint">表格可左右滑动，右侧还有「距下破」和状态</span>
+    </div>
+    <div class="watch-wrap">
+      <table class="watch" id="watch-table"></table>
+    </div>
+  </section>
+
   <main id="grid"></main>
 
   <section id="closed-panel" class="card hidden">
@@ -811,6 +850,103 @@ function symbolSignalNode(code) {
   return box;
 }
 
+// 监控品种：targets 里 monitor=true 的全部品种（含已持仓），与持仓共用同一套信号/价格口径
+function monitorTargets() {
+  return (state.targets || []).filter((t) => t && t.monitor !== false);
+}
+
+// 某一侧（up/down）是否启用：优先看 14:00 信号里的 enabled，没有信号时按 direction 判断
+function watchSides(target, sig) {
+  if (sig) {
+    return { up: sig.up_enabled !== false, down: sig.down_enabled !== false };
+  }
+  const d = target.direction || "both";
+  return { up: d === "both" || d === "up", down: d === "both" || d === "down" };
+}
+
+// 状态词与现有信号面板保持一致；上破/下破任一 active 时整格标红
+function watchStateNode(target, sig, sides) {
+  if (!sig) return el("span", "w-state w-todo", "待评估");
+  const words = { active: "已触发", pending_reversal: "等反转", pending_trigger: "未触发" };
+  const parts = [];
+  if (sides.up) parts.push("上破 " + (words[sig.up_state] || "未触发"));
+  if (sides.down) parts.push("下破 " + (words[sig.down_state] || "未触发"));
+  const hot = (sides.up && sig.up_state === "active") || (sides.down && sig.down_state === "active");
+  const pending = (sides.up && sig.up_state === "pending_reversal")
+    || (sides.down && sig.down_state === "pending_reversal");
+  const cls = "w-state" + (hot ? " w-hot" : (pending ? " w-pending" : ""));
+  return el("span", cls, parts.join(" · "));
+}
+
+function renderWatch() {
+  const panel = $("watch-panel");
+  if (!panel) return;
+  const targets = monitorTargets();
+  if (!targets.length) {
+    panel.classList.add("hidden");
+    return;
+  }
+  panel.classList.remove("hidden");
+
+  const sigAt = (state.signals && state.signals[0] && state.signals[0].as_of) || "";
+  $("watch-sub").textContent = sigAt
+    ? "边界/状态截至 " + fmtTime(sigAt) + "，现价取最近一次快照"
+    : "还没跑过 14:00 评估，先显示 —";
+
+  const sidesList = targets.map((t) => watchSides(t, signalOf(t.code)));
+  const anyUp = sidesList.some((x) => x.up);
+  const anyDown = sidesList.some((x) => x.down);
+
+  const table = $("watch-table");
+  table.textContent = "";
+  const thead = el("thead");
+  const htr = el("tr");
+  htr.appendChild(el("th", "", "品种"));
+  htr.appendChild(el("th", "", "现价"));
+  htr.appendChild(el("th", "", "锚价"));
+  if (anyUp) {
+    htr.appendChild(el("th", "", "上破价"));
+    htr.appendChild(el("th", "", "距上破"));
+  }
+  if (anyDown) {
+    htr.appendChild(el("th", "", "下破价"));
+    htr.appendChild(el("th", "", "距下破"));
+  }
+  htr.appendChild(el("th", "", "状态"));
+  thead.appendChild(htr);
+  table.appendChild(thead);
+
+  const tbody = el("tbody");
+  targets.forEach((t, i) => {
+    const code = String(t.code);
+    const sig = signalOf(code);
+    const sides = sidesList[i];
+    const cur = state.prices[code];
+    const hasCur = cur !== null && cur !== undefined && !isNaN(Number(cur));
+    const tr = el("tr");
+    const nameTd = el("td");
+    nameTd.appendChild(el("span", "w-name", t.name || code));
+    nameTd.appendChild(el("span", "w-code", code));
+    tr.appendChild(nameTd);
+    tr.appendChild(el("td", "", hasCur ? fmtPrice(code, cur) : "—"));
+    tr.appendChild(el("td", "", t.anchor === undefined || t.anchor === null
+      ? "—" : fmtPrice(code, t.anchor)));
+    if (anyUp) {
+      tr.appendChild(el("td", "", sig ? fmtPrice(code, sig.up_trigger) : "—"));
+      tr.appendChild(el("td", "", hasCur && sig
+        ? fmtSignedPct(distToTrigger(cur, sig.up_trigger)) : "—"));
+    }
+    if (anyDown) {
+      tr.appendChild(el("td", "", sig ? fmtPrice(code, sig.down_trigger) : "—"));
+      tr.appendChild(el("td", "", hasCur && sig
+        ? fmtSignedPct(distToTrigger(cur, sig.down_trigger)) : "—"));
+    }
+    tr.appendChild(watchStateNode(t, sig, sides));
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+}
+
 function render() {
   openRow = null;                       // 每次重绘都从折叠状态开始
   const snapAt = state.snapshotAt ? fmtTime(state.snapshotAt) : "暂无快照";
@@ -822,6 +958,7 @@ function render() {
   }
   $("snap-time").textContent = "快照：" + snapAt + (label ? "（" + label + "）" : "");
   renderSignalSummary();
+  renderWatch();
 
   const grid = $("grid");
   grid.textContent = "";
@@ -1666,7 +1803,7 @@ function closePosition(p, currentPrice) {
 }
 
 const REFRESH_REASON = {
-  no_positions: "还没有持仓，不用刷新",
+  no_monitor_targets: "目录里没有监控品种",
   no_portfolio: "还没有账户和交易",
   conflict: "快照刚被别处改过，请再点一次",
 };
