@@ -25,7 +25,7 @@
   input,select,textarea{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);
     border-radius:8px;padding:7px 9px;min-width:0;}
   input:focus,select:focus,textarea:focus{outline:2px solid #99f6e4;outline-offset:1px;border-color:#14b8a6;}
-  #password{width:150px;}
+  #lock-now{cursor:pointer;}
   button,a.btn{font:inherit;border-radius:8px;padding:7px 12px;cursor:pointer;
     border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none;display:inline-block;}
   button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600;}
@@ -217,6 +217,18 @@
     font-size:13px;color:var(--ink2);}
   .lock-card button{width:100%;margin-top:12px;padding:9px 12px;font-size:14px;}
   .lock-error{min-height:18px;margin-top:8px;font-size:12px;color:var(--up);}
+  /* 全站统一密码：没记住时的轻量输入弹窗 */
+  .pwd-mask{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;
+    background:rgba(15,23,42,.45);padding:20px;}
+  .pwd-dialog{width:100%;max-width:340px;background:#fff;border-radius:12px;padding:18px 18px 14px;}
+  .pwd-title{font-size:15px;font-weight:600;color:var(--ink);}
+  .pwd-sub{font-size:12px;color:var(--muted);margin-top:3px;}
+  .pwd-input{width:100%;box-sizing:border-box;margin-top:10px;font-size:14px;}
+  .pwd-remember{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:var(--ink2);}
+  .pwd-err{min-height:16px;margin-top:4px;font-size:12px;color:var(--up);}
+  .pwd-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px;}
+  .pwd-actions button{padding:7px 14px;font-size:13px;}
+  .pwd-actions .pwd-ok{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600;}
 </style>
 </head>
 <body>
@@ -228,12 +240,11 @@
       <span id="sig-summary" class="sig-summary hidden"></span>
       <a class="nav-link" href="./valuation.html">估值腿得分 →</a>
       <a class="nav-link" href="./corr.html">品种相关性 →</a>
+      <a class="nav-link" href="#" id="lock-now">锁定</a>
     </div>
   </header>
 
   <section class="bar">
-    <label>密码 <input id="password" type="password" autocomplete="current-password" placeholder="保存时填写"></label>
-    <label><input id="remember" type="checkbox"> 记住</label>
     <button id="btn-add-position" class="primary" type="button">新增交易</button>
     <button id="btn-add-account" type="button">新建账户</button>
     <button id="btn-closed" type="button">已平仓</button>
@@ -298,9 +309,100 @@
 
 // 部署后替换成函数 HTTP 地址（例如 https://xxxx.cn-hangzhou.fcapp.run）
 const FC_API_BASE = "https://stock-signal-odykozagme.cn-hangzhou.fcapp.run";
-const PWD_KEY = "stock_signal_grid_password";
-const REMEMBER_KEY = "stock_signal_grid_remember";
+
+// ---------------------------------------------------------------------------
+// 全站统一密码：grid / corr / edit / valuation 共用一份
+// 勾「记住」存 localStorage（下次自动用）；不勾存 sessionStorage（仅本次会话）
+// 旧的四套 key 首次读取时迁移过来并清掉
+// ---------------------------------------------------------------------------
+const PWD_KEY = "stock_signal_pwd";
+const REMEMBER_KEY = "stock_signal_pwd_remember";
+const LEGACY_KEYS = [
+  ["stock_signal_grid_password", "stock_signal_grid_remember"],
+  ["stock_signal_corr_password", "stock_signal_corr_remember"],
+  ["stock_signal_edit_password", "stock_signal_edit_remember"],
+];
 let sessionPwd = "";        // 本次会话的密码（未勾记住时刷新即失效）
+
+function rememberEnabled() {
+  return localStorage.getItem(REMEMBER_KEY) !== "0";
+}
+
+function migratePwd() {
+  const have = localStorage.getItem(PWD_KEY) || sessionStorage.getItem(PWD_KEY);
+  let legacy = "";
+  LEGACY_KEYS.forEach(([k, rk]) => {
+    if (!legacy) legacy = localStorage.getItem(k) || sessionStorage.getItem(k) || "";
+    localStorage.removeItem(k);
+    sessionStorage.removeItem(k);
+    localStorage.removeItem(rk);
+  });
+  if (have || !legacy) return;
+  localStorage.setItem(PWD_KEY, legacy);
+  localStorage.setItem(REMEMBER_KEY, "1");
+}
+
+function loadPwd() {
+  migratePwd();
+  sessionPwd = localStorage.getItem(PWD_KEY) || sessionStorage.getItem(PWD_KEY) || "";
+  return sessionPwd;
+}
+
+function savePwd(pwd, remember) {
+  pwd = String(pwd || "").trim();
+  localStorage.removeItem(PWD_KEY);
+  sessionStorage.removeItem(PWD_KEY);
+  localStorage.setItem(REMEMBER_KEY, remember ? "1" : "0");
+  sessionPwd = "";
+  if (!pwd) return "";
+  (remember ? localStorage : sessionStorage).setItem(PWD_KEY, pwd);
+  sessionPwd = pwd;
+  return pwd;
+}
+
+function forgetPwd() {
+  sessionPwd = "";
+  localStorage.removeItem(PWD_KEY);
+  sessionStorage.removeItem(PWD_KEY);
+}
+
+// 没记住密码时的轻量弹窗；确定返回密码（按勾选写入统一存储），取消返回 null
+function askPwd() {
+  return new Promise((resolve) => {
+    const mask = document.createElement("div");
+    mask.className = "pwd-mask";
+    mask.innerHTML =
+      '<div class="pwd-dialog" role="dialog" aria-modal="true">' +
+        '<div class="pwd-title">需要页面密码</div>' +
+        '<div class="pwd-sub">全站共用一份密码，输入后其他页面也能用</div>' +
+        '<input class="pwd-input" type="password" autocomplete="current-password" placeholder="页面密码">' +
+        '<label class="pwd-remember"><input type="checkbox" checked> 记住密码（全站通用）</label>' +
+        '<div class="pwd-err"></div>' +
+        '<div class="pwd-actions"><button type="button" class="pwd-cancel">取消</button>' +
+        '<button type="button" class="pwd-ok">确定</button></div>' +
+      '</div>';
+    document.body.appendChild(mask);
+    const input = mask.querySelector(".pwd-input");
+    const chk = mask.querySelector(".pwd-remember input");
+    const err = mask.querySelector(".pwd-err");
+    chk.checked = rememberEnabled();
+    const close = (val) => { mask.remove(); resolve(val); };
+    const ok = () => {
+      const v = String(input.value || "").trim();
+      if (!v) { err.textContent = "请输入密码"; input.focus(); return; }
+      savePwd(v, chk.checked);
+      close(v);
+    };
+    mask.querySelector(".pwd-ok").addEventListener("click", ok);
+    mask.querySelector(".pwd-cancel").addEventListener("click", () => close(null));
+    mask.addEventListener("click", (e) => { if (e.target === mask) close(null); });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); ok(); }
+      else if (e.key === "Escape") { e.preventDefault(); close(null); }
+    });
+    setTimeout(() => input.focus(), 0);
+  });
+}
 
 const state = {
   portfolio: { accounts: [], positions: [], closed: [] },
@@ -585,23 +687,12 @@ async function readJson(res) {
   try { return await res.json(); } catch (e) { return {}; }
 }
 
-// 「记住」：勾选才存密码，取消勾选立刻清掉；勾选状态单独存一个标记，刷新后保持
-function persistPassword() {
-  const pwd = $("password").value;
-  if ($("remember").checked) {
-    localStorage.setItem(REMEMBER_KEY, "true");
-    if (pwd) localStorage.setItem(PWD_KEY, pwd);
-  } else {
-    localStorage.setItem(REMEMBER_KEY, "false");
-    localStorage.removeItem(PWD_KEY);
-  }
-}
-
+// 「记住」：勾选存 localStorage、取消勾选只留本次会话；统一存到全站同一个 key
 async function apiWrite(op, payload) {
   const base = apiBase();
   if (!base) throw new Error("接口地址未配置（FC_API_BASE）");
-  const password = $("password").value;
-  if (!password) throw new Error("请先填密码");
+  const password = sessionPwd || loadPwd();
+  if (!password) throw new Error("密码已失效，请点右上角「锁定」重新解锁");
   const res = await fetch(base + "/portfolio", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -617,7 +708,6 @@ async function apiWrite(op, payload) {
   if (!res.ok || !data.ok) {
     throw new Error(data.error || ("HTTP " + res.status));
   }
-  persistPassword();
   state.portfolio = data.portfolio || state.portfolio;
   state.sha = data.sha || state.sha;
   render();
@@ -1593,10 +1683,9 @@ async function refreshPrices() {
   const btn = $("btn-refresh");
   const base = apiBase();
   if (!base) { toast("接口地址还没配置（FC_API_BASE）", "err"); return; }
-  const password = $("password").value;
+  const password = sessionPwd || loadPwd();
   if (!password) {
-    toast("刷新行情会保存数据，需要先填密码", "warn");
-    $("password").focus();
+    toast("密码已失效，请先解锁页面", "warn");
     return;
   }
   btn.disabled = true;
@@ -1614,7 +1703,6 @@ async function refreshPrices() {
       const reason = REFRESH_REASON[data.reason];
       throw new Error(reason || data.error || ("HTTP " + res.status));
     }
-    persistPassword();
     applySnapshot(data.snapshot);
     render();
     toast("行情已刷新并存档：之后打开页面看到的就是这次价格", "ok");
@@ -1685,14 +1773,14 @@ async function unlock(pwd, auto) {
   btn.textContent = "解锁中…";
   try {
     const data = await postBootstrap(pwd);
-    sessionPwd = pwd;
-    $("password").value = pwd;            // 后续写操作沿用同一格
+    savePwd(pwd, $("lock-remember").checked);   // 全站共用一份，四页都读这里
     $("lock-password").value = "";
     hideLock();
     applyBootstrap(data);
     return true;
   } catch (e) {
     const msg = e.code === 401 ? "密码不对，请重试" : e.message;
+    forgetPwd();
     showLock(msg);
     if (!auto) $("lock-password").select();
     return false;
@@ -1710,8 +1798,6 @@ $("btn-closed").addEventListener("click", () => {
   $("closed-panel").classList.toggle("hidden");
 });
 $("btn-refresh").addEventListener("click", refreshPrices);
-$("remember").addEventListener("change", persistPassword);
-$("password").addEventListener("input", () => { sessionPwd = $("password").value; });
 $("lock-btn").addEventListener("click", () => unlock($("lock-password").value, false));
 $("lock-password").addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
@@ -1719,10 +1805,12 @@ $("lock-password").addEventListener("keydown", (e) => {
     unlock($("lock-password").value, false);
   }
 });
-$("lock-remember").addEventListener("change", () => {
-  $("remember").checked = $("lock-remember").checked;
-  localStorage.setItem(REMEMBER_KEY, $("remember").checked ? "true" : "false");
-  if (!$("remember").checked) localStorage.removeItem(PWD_KEY);
+// 锁定：清掉本地密码（全站共用），回到锁屏；写操作和刷新行情都需要重新解锁
+$("lock-now").addEventListener("click", (e) => {
+  e.preventDefault();
+  forgetPwd();
+  showLock("");
+  $("lock-password").focus();
 });
 // 点页面别处收起「⋯」菜单；滚动或窗口尺寸变化也收起（fixed 坐标会过期）
 document.addEventListener("click", closeMenus);
@@ -1733,17 +1821,15 @@ window.addEventListener("scroll", () => {
 
 (function init() {
   // 只有上次勾了「记住」才回填密码并自动解锁；取消过就停在锁屏
-  const enabled = localStorage.getItem(REMEMBER_KEY) !== "false";
-  $("remember").checked = enabled;
+  const enabled = rememberEnabled();
   $("lock-remember").checked = enabled;
-  if (!enabled) localStorage.removeItem(PWD_KEY);
   showLock("");
   if (!apiBase()) {
     showLock("接口地址还没配置：先把 FC_API_BASE 换成函数 HTTP 地址。");
     return;
   }
-  const saved = enabled ? localStorage.getItem(PWD_KEY) : null;
-  if (saved) {
+  const saved = loadPwd();
+  if (enabled && saved) {
     unlock(saved, true);
   } else {
     $("lock-password").focus();
