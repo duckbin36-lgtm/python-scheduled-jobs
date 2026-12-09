@@ -36,6 +36,10 @@
   .pwd-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px;}
   .pwd-actions button{padding:7px 14px;font-size:13px;}
   .pwd-actions .pwd-ok{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600;}
+  .anchor-warn-list{margin:10px 0 0;padding-left:18px;color:var(--warn);font-size:13px;
+    max-height:40vh;overflow:auto;line-height:1.6;}
+  .anchor-warn-list li{margin:3px 0;word-break:break-word;}
+  .anchor-warn-tip{margin-top:10px;font-size:12px;color:var(--ink2);line-height:1.6;}
   .chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink2);}
   .tag{margin-left:auto;font-size:12px;color:var(--ink2);background:#f8fafc;border:1px solid var(--line);
     border-radius:999px;padding:3px 10px;white-space:nowrap;}
@@ -317,9 +321,16 @@ function addRow(t) {
   applyMonitorState(tr);
 }
 
+// 打开表单时服务端返回的原值，按代码记住：保存前用来对比锚价/锚定日
+let originals = {};
+
 function renderRows(targets) {
   tbody.textContent = "";
-  (targets || []).forEach(addRow);
+  originals = {};
+  (targets || []).forEach((t) => {
+    addRow(t);
+    if (t && t.code) originals[String(t.code)] = t;
+  });
 }
 
 function collect() {
@@ -512,6 +523,105 @@ async function loadConfig() {
   }
 }
 
+// ---- 防呆：锚价改了但锚定日没改（只提示，不自动填日期） ----
+const ANCHOR_WARN_TITLE = "锚价改了，锚定日期没改";
+const ANCHOR_WARN_TIP = "日期不变时，监控窗口仍从原锚定日起算，上破/下破状态可能把改锚前的行情算进来。"
+  + "如果这是你要的窗口起点，选「仍然保存」；否则先把锚定日改成实际改锚那天。";
+
+// 纯函数：只在「编辑已有品种 + 锚价变了 + 锚定日没变」时返回提示，其余一律返回 ""
+function anchorDateWarning(oldTarget, formValues) {
+  if (!oldTarget || !formValues) return "";
+  if (!oldTarget.code || !formValues.code) return "";
+  if (String(oldTarget.code) !== String(formValues.code)) return "";
+  const oldAnchor = oldTarget.anchor;
+  const newAnchor = formValues.anchor;
+  if (oldAnchor === null || oldAnchor === undefined || oldAnchor === "") return "";
+  if (newAnchor === null || newAnchor === undefined || newAnchor === "") return "";
+  if (Number(oldAnchor) === Number(newAnchor)) return "";          // 锚价没变
+  const oldDate = String(oldTarget.anchor_date || "").trim();
+  const newDate = String(formValues.anchor_date || "").trim();
+  if (!oldDate) return "";
+  if (newDate !== oldDate) return "";                              // 日期一起改了
+  return "锚价 " + oldAnchor + " → " + newAnchor + "，锚定日仍是 " + oldDate + "。";
+}
+
+function anchorDateWarnings(targets) {
+  const lines = [];
+  targets.forEach((t, i) => {
+    const msg = anchorDateWarning(originals[String(t.code || "")], t);
+    if (msg) lines.push("第 " + (i + 1) + " 行 " + (t.name || t.code) + "：" + msg);
+  });
+  return lines;
+}
+
+// 弹层沿用密码框的 pwd-mask/pwd-dialog 样式，不用浏览器原生 confirm
+function askAnchorDateConfirm(lines) {
+  return new Promise((resolve) => {
+    const mask = document.createElement("div");
+    mask.className = "pwd-mask";
+    const box = document.createElement("div");
+    box.className = "pwd-dialog";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    const title = document.createElement("div");
+    title.className = "pwd-title";
+    title.textContent = ANCHOR_WARN_TITLE;
+    const ul = document.createElement("ul");
+    ul.className = "anchor-warn-list";
+    lines.forEach((text) => {
+      const li = document.createElement("li");
+      li.textContent = text;
+      ul.appendChild(li);
+    });
+    const tip = document.createElement("div");
+    tip.className = "anchor-warn-tip";
+    tip.textContent = ANCHOR_WARN_TIP;
+    const actions = document.createElement("div");
+    actions.className = "pwd-actions";
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "ghost";
+    back.textContent = "回去改日期";
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "pwd-ok";
+    go.textContent = "仍然保存";
+    actions.appendChild(back);
+    actions.appendChild(go);
+    box.appendChild(title);
+    box.appendChild(ul);
+    box.appendChild(tip);
+    box.appendChild(actions);
+    mask.appendChild(box);
+
+    function onKey(ev) {
+      if (ev.key === "Escape") close(false);
+    }
+    function close(ok) {
+      document.removeEventListener("keydown", onKey);
+      if (mask.parentNode) mask.parentNode.removeChild(mask);
+      resolve(ok);
+    }
+    back.addEventListener("click", () => close(false));
+    go.addEventListener("click", () => close(true));
+    mask.addEventListener("click", (ev) => { if (ev.target === mask) close(false); });
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(mask);
+    go.focus();
+  });
+}
+
+// 选「回去改日期」后，把光标放到第一条出问题那行的锚定日上
+function focusAnchorDate(targets) {
+  const rows = Array.from(tbody.querySelectorAll("tr"));
+  for (let i = 0; i < targets.length && i < rows.length; i++) {
+    if (!anchorDateWarning(originals[String(targets[i].code || "")], targets[i])) continue;
+    const el = rows[i].querySelector('[data-f="anchor_date"]');
+    if (el) el.focus();
+    return;
+  }
+}
+
 // 密码全站统一：有记住的密码就直接用，没有才弹一次输入框
 async function save() {
   const base = apiBase();
@@ -519,16 +629,28 @@ async function save() {
     setMsg("接口地址还没配置，无法保存。", "warn");
     return;
   }
-  let password = loadPwd();
-  if (!password) {
-    password = await askPwd();
-    if (!password) { setMsg("已取消保存。", "warn"); return; }
-  }
   const targets = collect();
   const problem = validate(targets);
   if (problem) {
     setMsg(problem, "err");
     return;
+  }
+
+  // 锚价改了但锚定日没跟着改：先提示，暂停保存（不自动填日期）
+  const warns = anchorDateWarnings(targets);
+  if (warns.length) {
+    const ok = await askAnchorDateConfirm(warns);
+    if (!ok) {
+      setMsg("已暂停保存：请把锚定日期改成实际改锚那天，再保存。", "warn");
+      focusAnchorDate(targets);
+      return;
+    }
+  }
+
+  let password = loadPwd();
+  if (!password) {
+    password = await askPwd();
+    if (!password) { setMsg("已取消保存。", "warn"); return; }
   }
 
   const btn = $("btn-save");
