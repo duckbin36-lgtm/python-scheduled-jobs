@@ -617,7 +617,7 @@
     // 顶部兜底提示：数据日对不齐 / 该有的指标缺失，都在这里汇总一句
     var dn = el("datawarn");
     var lines = [];
-    if (dateWarn.length) lines.push("⚠ " + dateWarn.length + " 条腿数据日与页顶不一致：" + dateWarn.join("、"));
+    if (dateWarn.length) lines.push("⚠ " + dateWarn.length + " 条腿的数据日落后页顶（源站最新值未定稿或尚未更新）：" + dateWarn.join("、"));
     if (missWarn.length) lines.push("⚠ " + missWarn.length + " 条腿指标缺失：" + missWarn.join("、"));
     if (lines.length) {
       dn.classList.remove("hidden");
