@@ -420,7 +420,13 @@ function drawChart(rows, nav) {
 
   const W = 760, H = 260, padL = 64, padR = 64, padT = 14, padB = 30;
   const plotW = W - padL - padR, plotH = H - padT - padB;
-  const xOf = (i) => padL + plotW * i / (n - 1);
+  // 时间轴等比：x 按记录日期的自然日线性映射；日期无效或全同一天时退化为索引等分
+  const days = rows.map((r) => parseDay(r.date));
+  const day0 = days[0], dayLast = days[n - 1];
+  const timeAxis = days.every((d) => d !== null) && dayLast > day0;
+  const xOf = timeAxis
+    ? (i) => padL + plotW * (days[i] - day0) / (dayLast - day0)
+    : (i) => padL + plotW * i / (n - 1);
   const yNav = (v) => padT + plotH - (v - navBox[0]) / (navBox[1] - navBox[0]) * plotH;
   const yVal = (v) => padT + plotH - (v - valBox[0]) / (valBox[1] - valBox[0]) * plotH;
 
@@ -445,12 +451,25 @@ function drawChart(rows, nav) {
       svg.appendChild(rv);
     }
   }
+  // X 轴标签：时间轴上等距取最多 6 个（不随数据点密度扎堆）；索引回退时按点等分并去重
   const want = Math.min(n, 6), ticks = [];
-  for (let k = 0; k < want; k++) ticks.push(Math.round(k * (n - 1) / Math.max(1, want - 1)));
-  Array.from(new Set(ticks)).forEach((i) => {
-    const label = svgNode("text", { x: xOf(i), y: padT + plotH + 15, "text-anchor": "middle",
+  for (let k = 0; k < want; k++) {
+    const t = k / Math.max(1, want - 1);
+    if (timeAxis) {
+      ticks.push({ x: padL + plotW * t,
+                   text: new Date(day0 + (dayLast - day0) * t).toISOString().slice(5, 10) });
+    } else {
+      const i = Math.round(t * (n - 1));
+      ticks.push({ x: xOf(i), text: String(rows[i].date).slice(5) });
+    }
+  }
+  const seenTick = new Set();
+  ticks.forEach((tk) => {
+    if (seenTick.has(tk.x)) return;
+    seenTick.add(tk.x);
+    const label = svgNode("text", { x: tk.x, y: padT + plotH + 15, "text-anchor": "middle",
                                     "font-size": 10, fill: "#94a3b8" });
-    label.textContent = String(rows[i].date).slice(5);
+    label.textContent = tk.text;
     svg.appendChild(label);
   });
 
@@ -465,10 +484,11 @@ function drawChart(rows, nav) {
   const mark = svgNode("g");
   svg.appendChild(mark);
   const tip = el("div", "chart-tip", "点曲线上某一天，看当天数值");
-  const band = plotW / Math.max(1, n - 1);
   for (let i = 0; i < n; i++) {
-    const left = Math.max(padL, xOf(i) - band / 2);
-    const right = Math.min(padL + plotW, xOf(i) + band / 2);
+    // 命中区按相邻点中点切分，时间轴上点密处窄、点疏处宽
+    const x = xOf(i);
+    const left = i === 0 ? padL : Math.max(padL, (xOf(i - 1) + x) / 2);
+    const right = i === n - 1 ? padL + plotW : Math.min(padL + plotW, (x + xOf(i + 1)) / 2);
     const hit = svgNode("rect", { x: left, y: padT, width: Math.max(1, right - left),
                                   height: plotH, fill: "transparent", style: "cursor:pointer" });
     hit.addEventListener("click", () => {
