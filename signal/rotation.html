@@ -48,6 +48,12 @@
   #status.err{background:var(--err-bg);color:var(--err);border:1px solid #fecaca}
   /* 曲线（手写 SVG，不引外部库） */
   #chart-body{padding:10px 13px 12px;}
+  /* 收益指标（累计 / 年化，hover 看口径） */
+  .metrics{display:flex;flex-wrap:wrap;gap:8px;padding:10px 13px 0;}
+  .metric{flex:1 1 150px;background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:help;}
+  .metric-label{font-size:11px;color:var(--ink2);}
+  .metric-value{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px;}
+  .metric-note{font-size:11px;color:var(--muted);margin-top:2px;}
   .chart-wrap svg{display:block;width:100%;height:auto;touch-action:manipulation;}
   .chart-tip{min-height:1.5em;margin-top:6px;font-size:12px;color:var(--ink2);}
   .chart-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink2);margin-top:6px;}
@@ -122,6 +128,7 @@
 
   <section class="card">
     <div class="card-head"><h2>净值 / 资金曲线</h2><span class="muted">实线＝净值（TWR，剔除出入金）· 虚线＝总资金</span></div>
+    <div id="perf-metrics" class="metrics"></div>
     <div id="chart-body"></div>
   </section>
 
@@ -318,6 +325,49 @@ function computeNav(rows) {
   return nav;
 }
 
+// 累计收益率 = 期末净值 − 1；年化收益率 = 期末净值^(365/区间自然日数) − 1
+function parseDay(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ""));
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null;
+}
+
+function computePerf(rows, nav) {
+  if (rows.length < 2 || !nav.length) return { cum: null, annual: null, days: null };
+  const last = nav[nav.length - 1];
+  if (last === null || last <= 0 || !isFinite(last)) return { cum: null, annual: null, days: null };
+  const d0 = parseDay(rows[0].date), d1 = parseDay(rows[rows.length - 1].date);
+  const days = d0 !== null && d1 !== null ? Math.round((d1 - d0) / 86400000) : null;
+  return {
+    cum: last - 1,
+    annual: days !== null && days > 0 ? Math.pow(last, 365 / days) - 1 : null,
+    days: days,
+  };
+}
+
+function renderPerf(rows, nav) {
+  const box = $("perf-metrics");
+  if (!box) return;
+  box.textContent = "";
+  const perf = computePerf(rows, nav);
+  function metric(label, value, tip, note) {
+    const wrap = el("div", "metric");
+    wrap.title = tip;
+    wrap.appendChild(el("div", "metric-label", label));
+    const v = el("div", "metric-value", fmtPct(value === null ? null : value * 100));
+    if (value !== null && value > 0) v.classList.add("up");
+    if (value !== null && value < 0) v.classList.add("down");
+    wrap.appendChild(v);
+    if (note) wrap.appendChild(el("div", "metric-note", note));
+    return wrap;
+  }
+  box.appendChild(metric("累计收益率", perf.cum,
+    "累计收益率 = 期末净值 − 1；净值按时间加权（TWR）计算，已剔除出入金",
+    perf.cum === null ? "" : "TWR 净值 " + nav[nav.length - 1].toFixed(4)));
+  box.appendChild(metric("年化收益率", perf.annual,
+    "年化收益率 = 期末净值^(365/区间自然日数) − 1；不足 1 年也按此折算",
+    perf.days !== null && perf.days > 0 ? "区间 " + perf.days + " 天" : "记录不足 2 条或净值无效"));
+}
+
 // ---------------------------------------------------------------------------
 // 渲染：双 y 轴叠加曲线（手写 SVG，照抄 grid 的画法）
 // ---------------------------------------------------------------------------
@@ -494,6 +544,7 @@ function renderTable(rows, nav) {
 function render() {
   const rows = sortedRecords();
   const nav = computeNav(rows);
+  renderPerf(rows, nav);
   drawChart(rows, nav);
   renderTable(rows, nav);
 }
