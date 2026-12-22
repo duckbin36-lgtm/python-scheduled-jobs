@@ -374,10 +374,15 @@ function computePeriodReturns(rows, nav) {
   years.forEach((Y) => {
     const y0 = Date.UTC(Y, 0, 1), y1 = Date.UTC(Y, 11, 31);
     if (!pts.some((p) => p.d >= y0 && p.d <= y1)) return;
-    const s = lastAtOrBefore(y0, false), e = lastAtOrBefore(y1, false);
+    // 有年初基准（≤1-1 的最后一点）就用它；数据始于年内时以该年第一个有效记录点为起点
+    let s = lastAtOrBefore(y0, false);
+    if (!s) s = pts.find((p) => good(p) && p.d >= y0 && p.d <= y1) || null;
+    const e = lastAtOrBefore(y1, false);
+    const startsInYear = !!(s && s.d >= y0);
     out.push({
-      label: String(Y), value: val(s, e),
-      tip: Y + " 年：" + (s ? dayToDateStr(s.d) : "无年初基准点") + "（" + (s ? s.v.toFixed(4) : "—") + "）→ "
+      label: String(Y) + (startsInYear ? "（自 " + dayToDateStr(s.d).slice(5) + "）" : ""), value: val(s, e),
+      tip: Y + " 年：" + (startsInYear ? "自 " + dayToDateStr(s.d) + " 起" : (s ? dayToDateStr(s.d) : "无起点"))
+        + "（" + (s ? s.v.toFixed(4) : "—") + "）→ "
         + (e ? dayToDateStr(e.d) : "—") + "（" + (e ? e.v.toFixed(4) : "—") + "）；按 TWR 净值计算",
     });
   });
