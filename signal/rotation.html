@@ -283,7 +283,7 @@ async function loadData() {
 async function saveRecords(records) {
   const data = await rotationPost({ records: records, sha: state.sha });
   state.records = Array.isArray(data.records) ? data.records : records;
-  state.sha = data.sha || state.sha;
+  state.sha = null; // 服务端读不返回 sha，写回的 ETag 不能当版本号；否则连续保存必误报 409
   render();
   toast("已保存", "ok");
 }
