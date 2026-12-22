@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>轮动策略净值</title>
+<style>
+  :root{
+    --ink:#0f172a; --ink2:#475569; --muted:#94a3b8; --line:#e2e8f0;
+    --bg:#f1f5f9; --card:#ffffff; --accent:#0f766e; --accent-ink:#fff;
+    --up:#b91c1c; --down:#047857; --warn:#b45309; --warn-bg:#fffbeb;
+    --err:#b91c1c; --err-bg:#fef2f2; --ok:#047857; --ok-bg:#ecfdf5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-text-size-adjust:100%;}
+  .wrap{max-width:1080px;margin:0 auto;padding:20px 14px 42px;}
+  header{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;justify-content:space-between;}
+  header h1{margin:0;font-size:20px;letter-spacing:.3px;}
+  .meta{display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;font-size:12px;color:var(--ink2);}
+  .nav-link{color:var(--accent);text-decoration:none;border-bottom:1px dashed currentColor;}
+  .nav-link:hover{opacity:.8;}
+  #lock-now{cursor:pointer;}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);
+    border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:14px;}
+  input,select,textarea{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);
+    border-radius:8px;padding:7px 9px;min-width:0;}
+  input:focus,select:focus,textarea:focus{outline:2px solid #99f6e4;outline-offset:1px;border-color:#14b8a6;}
+  button,a.btn{font:inherit;border-radius:8px;padding:7px 12px;cursor:pointer;
+    border:1px solid var(--line);background:#fff;color:var(--ink);text-decoration:none;display:inline-block;}
+  button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600;}
+  button.ghost:hover{background:#f8fafc}
+  button.mini{padding:4px 8px;font-size:12px;border-radius:6px}
+  button.danger{color:var(--err);border-color:#fecaca}
+  button.danger-solid{background:var(--err);border-color:var(--err);color:#fff;font-weight:600}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;margin-top:14px;overflow:hidden;}
+  .card-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:11px 13px;border-bottom:1px solid var(--line);}
+  .card-head h2{margin:0;font-size:15px;}
+  .card-head .muted{margin-right:auto}
+  .muted{color:var(--muted);font-size:12px}
+  .empty{padding:14px;color:var(--muted);font-size:13px;margin:0}
+  #status{margin-top:12px;font-size:13px;padding:9px 11px;border-radius:8px;display:none;white-space:pre-wrap;}
+  #status.show{display:block}
+  #status.ok{background:var(--ok-bg);color:var(--ok);border:1px solid #a7f3d0}
+  #status.warn{background:var(--warn-bg);color:var(--warn);border:1px solid #fde68a}
+  #status.err{background:var(--err-bg);color:var(--err);border:1px solid #fecaca}
+  /* 曲线（手写 SVG，不引外部库） */
+  #chart-body{padding:10px 13px 12px;}
+  .chart-wrap svg{display:block;width:100%;height:auto;touch-action:manipulation;}
+  .chart-tip{min-height:1.5em;margin-top:6px;font-size:12px;color:var(--ink2);}
+  .chart-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink2);margin-top:6px;}
+  /* 记录表 */
+  .table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+  table{border-collapse:collapse;width:100%;min-width:640px}
+  th{font-size:11px;color:var(--ink2);font-weight:600;text-align:left;background:#f8fafc;
+    padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap;}
+  td{padding:9px 8px;border-bottom:1px solid #f1f5f9;font-size:13px;white-space:nowrap;}
+  tr:last-child td{border-bottom:none}
+  .num{text-align:right;font-variant-numeric:tabular-nums;}
+  .up{color:var(--up);font-weight:600}
+  .down{color:var(--down);font-weight:600}
+  .rec-actions{display:flex;gap:4px;justify-content:flex-end;}
+  /* 弹窗 */
+  .modal{position:fixed;inset:0;background:rgba(15,23,42,.45);display:flex;align-items:center;
+    justify-content:center;padding:16px;z-index:20}
+  .modal.hidden,.hidden{display:none}
+  .modal-card{background:#fff;border-radius:14px;max-width:440px;width:100%;max-height:88vh;overflow:auto;padding:16px;}
+  .modal-card h2{margin:0 0 12px;font-size:16px}
+  .modal-card.confirm-card{max-width:400px}
+  .confirm-text{font-size:13px;color:var(--ink2);line-height:1.75;white-space:pre-wrap;word-break:break-word}
+  .field{margin-bottom:10px}
+  .field label{display:block;font-size:12px;color:var(--ink2);margin-bottom:4px}
+  .field input,.field select,.field textarea{width:100%}
+  .field-tip{font-size:11px;color:var(--muted);margin-top:3px;}
+  .field-tip.bad{color:var(--err);}
+  .modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+  footer{margin-top:18px;color:var(--muted);font-size:12px;line-height:1.7}
+  /* 全站一个门：未解锁时整页只留锁屏 */
+  html.site-locked body > *:not(#site-lock){display:none;}
+  #site-lock{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;
+    background:var(--bg);padding:20px;}
+  .site-lock-card{width:100%;max-width:380px;background:#fff;border:1px solid var(--line);
+    border-radius:12px;padding:22px 20px;}
+  .site-lock-card h2{margin:0 0 6px;font-size:16px;color:var(--ink);}
+  .site-lock-card p{margin:0 0 14px;font-size:12px;color:var(--muted);line-height:1.6;}
+  .site-lock-pwd{width:100%;box-sizing:border-box;font-size:15px;padding:9px 10px;
+    border:1px solid var(--line);border-radius:8px;}
+  .site-lock-remember{display:flex;align-items:center;gap:6px;margin:10px 0 0;
+    font-size:12px;color:var(--ink2);}
+  .site-lock-btn{width:100%;margin-top:12px;padding:9px 12px;font-size:14px;
+    background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;}
+  .site-lock-err{min-height:18px;margin-top:8px;font-size:12px;color:#b91c1c;}
+  @media (max-width: 640px){
+    .card-head{flex-wrap:wrap;padding:11px 8px;}
+    .card-head h2{order:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto;}
+    .card-head .muted{display:none;}
+    .card-head button{order:2;flex:0 0 auto;white-space:nowrap;}
+    #chart-body{padding:10px 8px 12px;}
+    table{min-width:560px}
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>轮动策略净值</h1>
+    <div class="meta">
+      <span id="rec-count"></span>
+      <a class="nav-link" href="./grid.html">← 网格监控</a>
+      <a class="nav-link" href="#" id="lock-now">锁定</a>
+    </div>
+  </header>
+
+  <section class="bar">
+    <button id="btn-add-record" class="primary" type="button">增加记录</button>
+    <button id="btn-refresh" type="button">刷新数据</button>
+  </section>
+
+  <div id="status"></div>
+
+  <section class="card">
+    <div class="card-head"><h2>净值 / 资金曲线</h2><span class="muted">实线＝净值（TWR，剔除出入金）· 虚线＝总资金</span></div>
+    <div id="chart-body"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>记录</h2><span id="table-meta" class="muted"></span></div>
+    <div class="table-wrap"><table id="rec-table"></table></div>
+  </section>
+
+  <footer>
+    每条记录一个点（切换标的 / 增减资金），中间无记录的日子直接连线。
+    净值按时间加权收益率算：增减资金当天设基准，入金出金不影响净值；切换标的不影响（假设无滑点）。
+    本页面与网格监控是两个独立账本，数据互不相通。
+  </footer>
+</main>
+
+<div id="modal" class="modal hidden">
+  <div class="modal-card">
+    <h2 id="modal-title"></h2>
+    <div id="modal-body"></div>
+    <div class="modal-actions">
+      <button id="modal-cancel" type="button">取消</button>
+      <button id="modal-ok" class="primary" type="button">确定</button>
+    </div>
+  </div>
+</div>
+
+<div id="confirm-modal" class="modal hidden">
+  <div class="modal-card confirm-card">
+    <h2 id="confirm-title"></h2>
+    <div id="confirm-text" class="confirm-text"></div>
+    <div class="modal-actions">
+      <button id="confirm-cancel" type="button">取消</button>
+      <button id="confirm-ok" class="danger-solid" type="button">确认</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// 部署后替换成函数 HTTP 地址（和 grid.html 同一个函数）
+const FC_API_BASE = "https://stock-signal-odykozagme.cn-hangzhou.fcapp.run";
+
+// ---------------------------------------------------------------------------
+// 全站统一密码（与 grid / corr / edit / valuation 共用 stock_signal_pwd）
+// ---------------------------------------------------------------------------
+const PWD_KEY = "stock_signal_pwd";
+const REMEMBER_KEY = "stock_signal_pwd_remember";
+let sessionPwd = "";
+
+function rememberEnabled() {
+  return localStorage.getItem(REMEMBER_KEY) !== "0";
+}
+
+function loadPwd() {
+  sessionPwd = localStorage.getItem(PWD_KEY) || sessionStorage.getItem(PWD_KEY) || "";
+  return sessionPwd;
+}
+
+function savePwd(pwd, remember) {
+  pwd = String(pwd || "").trim();
+  localStorage.removeItem(PWD_KEY);
+  sessionStorage.removeItem(PWD_KEY);
+  localStorage.setItem(REMEMBER_KEY, remember ? "1" : "0");
+  sessionPwd = "";
+  if (!pwd) return "";
+  (remember ? localStorage : sessionStorage).setItem(PWD_KEY, pwd);
+  sessionPwd = pwd;
+  return pwd;
+}
+
+function forgetPwd() {
+  sessionPwd = "";
+  localStorage.removeItem(PWD_KEY);
+  sessionStorage.removeItem(PWD_KEY);
+}
+
+const state = { records: [], sha: null };
+
+const $ = (id) => document.getElementById(id);
+
+function apiBase() {
+  const url = String(FC_API_BASE || "").trim().replace(/\/+$/, "");
+  if (!url || url.indexOf("<") === 0) return null;
+  return url;
+}
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function toast(text, kind) {
+  const box = $("status");
+  box.textContent = text || "";
+  box.className = text ? "show " + (kind || "warn") : "";
+}
+
+function fmtMoney(v) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "—";
+  return "¥" + Number(v).toFixed(2);
+}
+
+function fmtW(v, signed) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "—";
+  const s = (Number(v) / 10000).toFixed(1) + "w";
+  return (signed && Number(v) > 0) ? "+" + s : s;
+}
+
+function fmtPct(v) {
+  if (v === null || v === undefined || isNaN(Number(v))) return "—";
+  const n = Number(v);
+  return (n >= 0 ? "+" : "") + n.toFixed(2) + "%";
+}
+
+function numOrNull(v) {
+  const n = Number(v);
+  return isNaN(n) ? null : n;
+}
+
+async function readJson(res) {
+  try { return await res.json(); } catch (e) { return {}; }
+}
+
+// ---------------------------------------------------------------------------
+// 接口：POST /rotation —— 带密码＝读；再带 records（全量）＝写，sha 冲突 409
+// ---------------------------------------------------------------------------
+async function rotationPost(body) {
+  const base = apiBase();
+  if (!base) throw new Error("接口地址未配置（FC_API_BASE）");
+  const password = sessionPwd || loadPwd();
+  if (!password) throw new Error("密码已失效，请点右上角「锁定」重新解锁");
+  const res = await fetch(base + "/rotation", {
+    method: "POST",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(Object.assign({ password: password }, body)),
+  });
+  const data = await readJson(res);
+  if (res.status === 409) {
+    state.records = Array.isArray(data.records) ? data.records : [];
+    state.sha = data.sha || null;
+    render();
+    throw new Error("数据已被别处更新，已刷新到最新；请确认后重试提交");
+  }
+  if (!res.ok || !data.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+
+async function loadData() {
+  const data = await rotationPost({});
+  state.records = Array.isArray(data.records) ? data.records : [];
+  state.sha = data.sha || null;
+  render();
+}
+
+async function saveRecords(records) {
+  const data = await rotationPost({ records: records, sha: state.sha });
+  state.records = Array.isArray(data.records) ? data.records : records;
+  state.sha = data.sha || state.sha;
+  render();
+  toast("已保存", "ok");
+}
+
+// ---------------------------------------------------------------------------
+// TWR 净值（口径见 Pers 的任务书）：初始 1.0；flow 剔除出入金；V<=0 断开
+// ---------------------------------------------------------------------------
+function sortedRecords() {
+  return state.records.slice().sort((a, b) =>
+    (String(a.date) < String(b.date) ? -1 : String(a.date) > String(b.date) ? 1 : 0));
+}
+
+function computeNav(rows) {
+  const nav = [];
+  let cur = 1.0;
+  for (let i = 0; i < rows.length; i++) {
+    if (i === 0) { nav.push(cur); continue; }
+    const vi = rows[i - 1].value, vn = rows[i].value;
+    if (!(vi > 0) || !(vn > 0)) { nav.push(null); cur = null; continue; }
+    if (cur === null) { cur = 1.0; nav.push(cur); continue; }   // 断点后重新起算
+    let r;
+    if (rows[i].type === "flow") {
+      const f = (typeof rows[i].flow === "number" && !isNaN(rows[i].flow))
+        ? rows[i].flow : vn - vi;
+      r = (vn - f) / vi - 1;
+    } else {
+      r = vn / vi - 1;
+    }
+    cur = cur * (1 + r);
+    nav.push(cur);
+  }
+  return nav;
+}
+
+// ---------------------------------------------------------------------------
+// 渲染：双 y 轴叠加曲线（手写 SVG，照抄 grid 的画法）
+// ---------------------------------------------------------------------------
+function svgNode(tag, attrs) {
+  const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) n.setAttribute(k, String(attrs[k]));
+  return n;
+}
+
+function linePath(values, xOf, yOf) {
+  let d = "";
+  let open = false;
+  values.forEach((v, i) => {
+    if (v === null) { open = false; return; }
+    d += (open ? " L " : " M ") + xOf(i).toFixed(1) + " " + yOf(v).toFixed(1);
+    open = true;
+  });
+  return d.trim();
+}
+
+function axisExtent(vals) {
+  let lo = Infinity, hi = -Infinity, any = false;
+  vals.forEach((v) => {
+    if (v === null || v === undefined) return;
+    any = true;
+    if (v < lo) lo = v;
+    if (v > hi) hi = v;
+  });
+  if (!any) return null;
+  if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+  const span = hi - lo;
+  return [lo - span * 0.08, hi + span * 0.08];
+}
+
+function drawChart(rows, nav) {
+  const body = $("chart-body");
+  body.textContent = "";
+  const n = rows.length;
+  if (n < 2) {
+    body.appendChild(el("p", "empty", n ? "只有 1 条记录，至少 2 条才能画出曲线。"
+      : "还没有记录，点「增加记录」录入第一条（当前总价值 + 标的名称）。"));
+    return;
+  }
+  const NAV_COLOR = "#0f766e", VAL_COLOR = "#b45309";
+  const vals = rows.map((r) => numOrNull(r.value));
+  const navBox = axisExtent(nav), valBox = axisExtent(vals);
+  if (!navBox || !valBox) {
+    body.appendChild(el("p", "empty", "记录的总价值有异常（≤0 或不是数字），该段曲线已断开。"));
+  }
+
+  const W = 760, H = 260, padL = 64, padR = 64, padT = 14, padB = 30;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
+  const xOf = (i) => padL + plotW * i / (n - 1);
+  const yNav = (v) => padT + plotH - (v - navBox[0]) / (navBox[1] - navBox[0]) * plotH;
+  const yVal = (v) => padT + plotH - (v - valBox[0]) / (valBox[1] - valBox[0]) * plotH;
+
+  const svg = svgNode("svg", { viewBox: "0 0 " + W + " " + H, role: "img",
+                               "aria-label": "净值与资金曲线" });
+  svg.appendChild(svgNode("rect", { x: padL, y: padT, width: plotW, height: plotH, fill: "#f8fafc" }));
+  for (let g = 0; g <= 4; g++) {
+    const y = padT + plotH * g / 4;
+    svg.appendChild(svgNode("line", { x1: padL, x2: padL + plotW, y1: y, y2: y,
+                                      stroke: "#e2e8f0", "stroke-width": 1 }));
+    if (navBox) {
+      const lv = svgNode("text", { x: padL - 6, y: y + 3.5, "text-anchor": "end",
+                                   "font-size": 10, fill: NAV_COLOR });
+      lv.textContent = (navBox[1] - (navBox[1] - navBox[0]) * g / 4).toFixed(3);
+      svg.appendChild(lv);
+    }
+    if (valBox) {
+      const rv = svgNode("text", { x: padL + plotW + 6, y: y + 3.5, "text-anchor": "start",
+                                   "font-size": 10, fill: VAL_COLOR });
+      const v = valBox[1] - (valBox[1] - valBox[0]) * g / 4;
+      rv.textContent = Math.abs(v) >= 10000 ? fmtW(v) : Math.round(v) + "元";
+      svg.appendChild(rv);
+    }
+  }
+  const want = Math.min(n, 6), ticks = [];
+  for (let k = 0; k < want; k++) ticks.push(Math.round(k * (n - 1) / Math.max(1, want - 1)));
+  Array.from(new Set(ticks)).forEach((i) => {
+    const label = svgNode("text", { x: xOf(i), y: padT + plotH + 15, "text-anchor": "middle",
+                                    "font-size": 10, fill: "#94a3b8" });
+    label.textContent = String(rows[i].date).slice(5);
+    svg.appendChild(label);
+  });
+
+  const dv = linePath(vals, xOf, yVal);
+  if (dv) svg.appendChild(svgNode("path", { d: dv, fill: "none", stroke: VAL_COLOR,
+    "stroke-width": 1.4, "stroke-dasharray": "5 4", opacity: 0.8,
+    "stroke-linejoin": "round" }));
+  const dn = linePath(nav, xOf, yNav);
+  if (dn) svg.appendChild(svgNode("path", { d: dn, fill: "none", stroke: NAV_COLOR,
+    "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+
+  const mark = svgNode("g");
+  svg.appendChild(mark);
+  const tip = el("div", "chart-tip", "点曲线上某一天，看当天数值");
+  const band = plotW / Math.max(1, n - 1);
+  for (let i = 0; i < n; i++) {
+    const left = Math.max(padL, xOf(i) - band / 2);
+    const right = Math.min(padL + plotW, xOf(i) + band / 2);
+    const hit = svgNode("rect", { x: left, y: padT, width: Math.max(1, right - left),
+                                  height: plotH, fill: "transparent", style: "cursor:pointer" });
+    hit.addEventListener("click", () => {
+      mark.textContent = "";
+      mark.appendChild(svgNode("line", { x1: xOf(i), x2: xOf(i), y1: padT, y2: padT + plotH,
+        stroke: "#94a3b8", "stroke-width": 1, "stroke-dasharray": "3 3" }));
+      if (nav[i] !== null && navBox) {
+        mark.appendChild(svgNode("circle", { cx: xOf(i), cy: yNav(nav[i]), r: 4.2,
+          fill: "#fff", stroke: NAV_COLOR, "stroke-width": 2 }));
+      }
+      const r = rows[i];
+      tip.textContent = r.date + "　净值 " + (nav[i] === null ? "—" : nav[i].toFixed(4))
+        + "　资金 " + fmtMoney(r.value)
+        + "　" + (r.type === "flow" ? "增减资金" : "切换→" + (r.symbol || "—"))
+        + (r.note ? "　" + r.note : "");
+    });
+    svg.appendChild(hit);
+  }
+  const wrap = el("div", "chart-wrap");
+  wrap.appendChild(svg);
+  body.appendChild(wrap);
+  body.appendChild(tip);
+  const legend = el("div", "chart-legend");
+  legend.appendChild(el("span", "", "左轴＝净值（实线）· 右轴＝总资金（虚线）· 两条线各自独立刻度"));
+  body.appendChild(legend);
+}
+
+function renderTable(rows, nav) {
+  const table = $("rec-table");
+  table.textContent = "";
+  $("table-meta").textContent = rows.length + " 条记录";
+  $("rec-count").textContent = rows.length ? "共 " + rows.length + " 条记录" : "";
+  if (!rows.length) {
+    const p = el("p", "empty", "还没有记录。点上方「增加记录」开始。");
+    table.appendChild(p);
+    return;
+  }
+  const head = el("tr");
+  ["日期", "类型", "标的", "总价值", "金额", "净值", "备注", ""].forEach((h, i) => {
+    const th = el("th", i >= 3 && i <= 5 ? "num" : "", h);
+    head.appendChild(th);
+  });
+  table.appendChild(head);
+  rows.forEach((r, i) => {
+    const tr = el("tr");
+    tr.appendChild(el("td", "", r.date));
+    tr.appendChild(el("td", "", r.type === "flow" ? "增减资金" : "切换标的"));
+    tr.appendChild(el("td", "", r.symbol || "—"));
+    tr.appendChild(el("td", "num", fmtMoney(r.value)));
+    const flow = r.type === "flow"
+      ? ((typeof r.flow === "number" && !isNaN(r.flow)) ? r.flow
+         : (i > 0 ? r.value - rows[i - 1].value : null))
+      : null;
+    const flowTd = el("td", "num" + (flow !== null && flow > 0 ? " up" : flow !== null && flow < 0 ? " down" : ""),
+      flow === null ? "—" : fmtW(flow, true));
+    tr.appendChild(flowTd);
+    tr.appendChild(el("td", "num", nav[i] === null ? "—" : nav[i].toFixed(4)));
+    tr.appendChild(el("td", "", r.note || ""));
+    const ops = el("td");
+    const bar = el("div", "rec-actions");
+    const editBtn = el("button", "mini ghost", "修改");
+    editBtn.addEventListener("click", () => { recordModal(r); });
+    const delBtn = el("button", "mini danger", "删除");
+    delBtn.addEventListener("click", () => { deleteRecord(r); });
+    bar.appendChild(editBtn);
+    bar.appendChild(delBtn);
+    ops.appendChild(bar);
+    tr.appendChild(ops);
+    table.appendChild(tr);
+  });
+}
+
+function render() {
+  const rows = sortedRecords();
+  const nav = computeNav(rows);
+  drawChart(rows, nav);
+  renderTable(rows, nav);
+}
+
+// ---------------------------------------------------------------------------
+// 弹窗 / 二次确认（照抄 grid 的模式）
+// ---------------------------------------------------------------------------
+let modalSubmit = null;
+
+function openModal(title, bodyNode, submit) {
+  $("modal-title").textContent = title;
+  const body = $("modal-body");
+  body.textContent = "";
+  body.appendChild(bodyNode);
+  modalSubmit = submit;
+  $("modal").classList.remove("hidden");
+}
+
+function closeModal() {
+  $("modal").classList.add("hidden");
+  modalSubmit = null;
+}
+
+$("modal-cancel").addEventListener("click", closeModal);
+$("modal-ok").addEventListener("click", async () => {
+  if (!modalSubmit) return;
+  $("modal-ok").disabled = true;
+  try {
+    await modalSubmit();
+    closeModal();
+  } catch (e) {
+    toast("操作失败：" + e.message, "err");
+  } finally {
+    $("modal-ok").disabled = false;
+  }
+});
+
+const confirmHandlers = [];
+
+function askConfirm(title, text, okLabel) {
+  return new Promise((resolve) => {
+    $("confirm-title").textContent = title || "请确认";
+    $("confirm-text").textContent = text || "";
+    $("confirm-ok").textContent = okLabel || "确认";
+    $("confirm-modal").classList.remove("hidden");
+    confirmHandlers.push(resolve);
+    $("confirm-ok").focus();
+  });
+}
+
+function settleConfirm(ok) {
+  $("confirm-modal").classList.add("hidden");
+  const resolve = confirmHandlers.pop();
+  if (resolve) resolve(ok === true);
+}
+
+$("confirm-cancel").addEventListener("click", () => settleConfirm(false));
+$("confirm-ok").addEventListener("click", () => settleConfirm(true));
+$("confirm-modal").addEventListener("click", (e) => {
+  if (e.target === $("confirm-modal")) settleConfirm(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("confirm-modal").classList.contains("hidden")) {
+    settleConfirm(false);
+  }
+});
+
+function field(labelText, inputNode) {
+  const wrap = el("div", "field");
+  wrap.appendChild(el("label", "", labelText));
+  wrap.appendChild(inputNode);
+  return wrap;
+}
+
+function input(type, value, attrs) {
+  const node = el("input");
+  node.type = type || "text";
+  if (value !== undefined && value !== null) node.value = String(value);
+  if (attrs) Object.assign(node, attrs);
+  if (node.type === "number") { node.step = "any"; node.inputMode = "decimal"; }
+  return node;
+}
+
+function select(options, value) {
+  const node = el("select");
+  for (const opt of options) {
+    const o = el("option", "", opt.label);
+    o.value = String(opt.value);
+    node.appendChild(o);
+  }
+  if (value !== undefined) node.value = String(value);
+  return node;
+}
+
+// ---------------------------------------------------------------------------
+// 增加 / 修改记录
+// ---------------------------------------------------------------------------
+function todayIso() {
+  const d = new Date();
+  const p = (x) => String(x).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+
+function recordModal(existing) {
+  const box = el("div");
+  const typeSel = select([
+    { value: "switch", label: "切换标的" },
+    { value: "flow", label: "增减资金" },
+  ], existing ? existing.type : "switch");
+  const dateIn = input("date", existing ? existing.date : todayIso());
+  const valueIn = input("number", existing ? existing.value : "",
+                        { placeholder: "当前总价值（元）", min: "0" });
+  const symbolWrap = field("标的名称（切换到哪个标的）",
+    input("text", existing ? existing.symbol || "" : "",
+          { placeholder: "例如 纳指ETF", maxlength: "30" }));
+  const symbolIn = symbolWrap.querySelector("input");
+  const flowWrap = field("入金额（正=入金 负=出金，留空自动算）", input("number",
+    existing && existing.flow !== null && existing.flow !== undefined ? existing.flow : "",
+    { placeholder: "新总值 − 上一条总值" }));
+  const flowIn = flowWrap.querySelector("input");
+  const flowTip = el("div", "field-tip", "");
+  flowWrap.appendChild(flowTip);
+  const noteIn = input("text", existing ? existing.note || "" : "",
+                       { placeholder: "备注（可选）", maxlength: "200" });
+
+  box.appendChild(field("类型", typeSel));
+  box.appendChild(field("日期", dateIn));
+  box.appendChild(field("当前总价值", valueIn));
+  box.appendChild(symbolWrap);
+  box.appendChild(flowWrap);
+  box.appendChild(field("备注", noteIn));
+
+  const prevValue = () => {
+    const rows = sortedRecords();
+    if (existing) {
+      const i = rows.findIndex((r) => r.id === existing.id);
+      return i > 0 ? Number(rows[i - 1].value) : null;
+    }
+    return rows.length ? Number(rows[rows.length - 1].value) : null;
+  };
+
+  function syncType() {
+    const t = typeSel.value;
+    symbolWrap.classList.toggle("hidden", t !== "switch");
+    flowWrap.classList.toggle("hidden", t !== "flow");
+    updateFlowTip();
+  }
+
+  function updateFlowTip() {
+    flowTip.className = "field-tip";
+    if (typeSel.value !== "flow") { flowTip.textContent = ""; return; }
+    const prev = prevValue(), next = numOrNull(valueIn.value);
+    if (flowIn.value !== "" && numOrNull(flowIn.value) !== null) {
+      flowTip.textContent = "手动填写：入金 " + fmtW(numOrNull(flowIn.value), true);
+      return;
+    }
+    if (prev === null || next === null) { flowTip.textContent = ""; return; }
+    const f = next - prev;
+    flowTip.textContent = "自动计算 ≈ " + fmtW(f, true)
+      + "（上一条总值 " + fmtMoney(prev) + " → 本次 " + fmtMoney(next) + "）";
+    if (Math.abs(f) >= Math.abs(prev) * 0.5) {
+      flowTip.className = "field-tip bad";
+      flowTip.textContent += "　⚠ 变化幅度较大，请确认不是把盈亏当成了出入金";
+    }
+  }
+
+  typeSel.addEventListener("change", syncType);
+  valueIn.addEventListener("input", updateFlowTip);
+  flowIn.addEventListener("input", updateFlowTip);
+  syncType();
+
+  openModal(existing ? "修改记录" : "增加记录", box, async () => {
+    const t = typeSel.value;
+    const d = String(dateIn.value || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || isNaN(Date.parse(d))) {
+      throw new Error("日期必须是有效的 YYYY-MM-DD");
+    }
+    const v = numOrNull(valueIn.value);
+    if (v === null || v <= 0) throw new Error("当前总价值必须是正数");
+    const symbol = String(symbolIn.value || "").trim();
+    if (t === "switch" && !symbol) throw new Error("切换标的必须填标的名称");
+    if (symbol.length > 30) throw new Error("标的名称最长 30 字");
+    const note = String(noteIn.value || "").trim();
+    if (note.length > 200) throw new Error("备注最长 200 字");
+    let flow = null;
+    if (t === "flow" && String(flowIn.value || "").trim() !== "") {
+      flow = numOrNull(flowIn.value);
+      if (flow === null) throw new Error("入金额必须是数字");
+    }
+    const row = { date: d, type: t, value: v, symbol: symbol,
+                  flow: flow, note: note };
+    if (existing) row.id = existing.id;
+    const rest = state.records.filter((r) => !existing || r.id !== existing.id);
+    await saveRecords(rest.concat([row]));
+  });
+}
+
+async function deleteRecord(rec) {
+  const ok = await askConfirm("删除记录",
+    "删除 " + rec.date + " 的这条记录（" + (rec.type === "flow" ? "增减资金 " + fmtMoney(rec.value)
+      : "切换到 " + (rec.symbol || "—")) + "）？\n净值曲线会重算。", "删除");
+  if (!ok) return;
+  try {
+    await saveRecords(state.records.filter((r) => r.id !== rec.id));
+  } catch (e) {
+    toast("删除失败：" + e.message, "err");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 全站门（同 grid：stock_signal_pwd + stock_signal_ok）
+// ---------------------------------------------------------------------------
+const GATE_OK_KEY = "stock_signal_ok";
+
+function gateOkAt() {
+  return localStorage.getItem(GATE_OK_KEY) || sessionStorage.getItem(GATE_OK_KEY) || "";
+}
+
+function gateMark() {
+  (rememberEnabled() ? localStorage : sessionStorage).setItem(GATE_OK_KEY, String(Date.now()));
+}
+
+function gateClear() {
+  forgetPwd();
+  localStorage.removeItem(GATE_OK_KEY);
+  sessionStorage.removeItem(GATE_OK_KEY);
+}
+
+async function gateCheck(pwd) {
+  const base = apiBase();
+  if (!base) throw new Error("接口地址还没配置：先把 FC_API_BASE 换成函数 HTTP 地址。");
+  const res = await fetch(base + "/auth", {
+    method: "POST",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password: pwd }),
+  });
+  if (res.status === 401) return false;
+  if (res.status === 503) throw new Error("函数没配密码（CONFIG_PASSWORD）");
+  if (!res.ok) throw new Error("HTTP " + res.status);
+  return true;
+}
+
+function gateUI(onReady) {
+  const wrap = document.createElement("div");
+  wrap.id = "site-lock";
+  wrap.innerHTML =
+    '<div class="site-lock-card">' +
+      '<h2>输入页面密码</h2>' +
+      '<p>全站一个密码：解锁后网格、相关性、估值、编辑、轮动各页都能直接进；不输入，页面不显示任何数据。</p>' +
+      '<input class="site-lock-pwd" type="password" autocomplete="current-password" placeholder="页面密码">' +
+      '<label class="site-lock-remember"><input type="checkbox" checked> 记住密码（本机所有页面通用）</label>' +
+      '<button class="site-lock-btn" type="button">解锁</button>' +
+      '<div class="site-lock-err"></div>' +
+    '</div>';
+  document.body.appendChild(wrap);
+  document.documentElement.classList.add("site-locked");
+  const box = wrap.querySelector(".site-lock-pwd");
+  const chk = wrap.querySelector(".site-lock-remember input");
+  const err = wrap.querySelector(".site-lock-err");
+  const btn = wrap.querySelector(".site-lock-btn");
+  chk.checked = rememberEnabled();
+  let busy = false;
+
+  async function go() {
+    const pwd = String(box.value || "").trim();
+    if (!pwd) { err.textContent = "请输入密码"; box.focus(); return; }
+    if (busy) return;
+    busy = true;
+    btn.disabled = true;
+    btn.textContent = "解锁中…";
+    err.textContent = "";
+    try {
+      const ok = await gateCheck(pwd);
+      if (!ok) { err.textContent = "密码不对，请重试"; box.select(); return; }
+      savePwd(pwd, chk.checked);
+      gateMark();
+      box.value = "";
+      wrap.remove();
+      document.documentElement.classList.remove("site-locked");
+      onReady(pwd);
+    } catch (e) {
+      err.textContent = e.message || "解锁失败";
+    } finally {
+      busy = false;
+      btn.disabled = false;
+      btn.textContent = "解锁";
+    }
+  }
+
+  btn.addEventListener("click", go);
+  box.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); go(); }
+  });
+  setTimeout(() => box.focus(), 0);
+}
+
+function siteGate(onReady) {
+  const pwd = loadPwd();
+  if (pwd && gateOkAt()) {
+    onReady(pwd);
+    return;
+  }
+  gateUI(onReady);
+}
+
+$("btn-add-record").addEventListener("click", () => {
+  try { recordModal(null); } catch (e) { toast(e.message, "err"); }
+});
+$("btn-refresh").addEventListener("click", () => {
+  loadData().catch((e) => toast("刷新失败：" + e.message, "err"));
+});
+$("lock-now").addEventListener("click", (e) => {
+  e.preventDefault();
+  gateClear();
+  location.reload();
+});
+
+(function init() {
+  siteGate(async () => {
+    try {
+      await loadData();
+    } catch (e) {
+      gateClear();
+      location.reload();
+    }
+  });
+})();
+</script>
+</body>
+</html>
