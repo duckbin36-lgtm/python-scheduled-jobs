@@ -54,6 +54,11 @@
   .metric-label{font-size:11px;color:var(--ink2);}
   .metric-value{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px;}
   .metric-note{font-size:11px;color:var(--muted);margin-top:2px;}
+  /* 阶段收益：按年 / 今年以来 / 最近一年（紧凑单行，hover 看起止） */
+  .periods{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 13px 0;font-size:12px;color:var(--ink2);align-items:baseline;}
+  .periods-title{font-size:11px;color:var(--muted);}
+  .period{display:inline-flex;gap:5px;align-items:baseline;}
+  .period-value{font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink);}
   .chart-wrap svg{display:block;width:100%;height:auto;touch-action:manipulation;}
   .chart-tip{min-height:1.5em;margin-top:6px;font-size:12px;color:var(--ink2);}
   .chart-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink2);margin-top:6px;}
@@ -129,6 +134,7 @@
   <section class="card">
     <div class="card-head"><h2>净值 / 资金曲线</h2><span class="muted">实线＝净值（TWR，剔除出入金）· 虚线＝总资金</span></div>
     <div id="perf-metrics" class="metrics"></div>
+    <div id="period-returns" class="periods"></div>
     <div id="chart-body"></div>
   </section>
 
@@ -329,6 +335,92 @@ function computeNav(rows) {
 function parseDay(s) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ""));
   return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null;
+}
+
+function dayToDateStr(d) {
+  const dt = new Date(d);
+  return dt.getUTCFullYear() + "-" + String(dt.getUTCMonth() + 1).padStart(2, "0") + "-"
+    + String(dt.getUTCDate()).padStart(2, "0");
+}
+
+// 阶段收益：按自然年 / 今年以来 / 最近一年，均基于 TWR 净值（区间末/区间初 − 1）
+function computePeriodReturns(rows, nav) {
+  const pts = [];
+  rows.forEach((r, i) => {
+    const d = parseDay(r.date);
+    if (d !== null) pts.push({ i: i, d: d, v: nav[i] });
+  });
+  const good = (p) => !!p && p.v !== null && p.v !== undefined && isFinite(p.v);
+  function lastAtOrBefore(lim, strict) {
+    for (let k = pts.length - 1; k >= 0; k--) {
+      if (good(pts[k]) && (strict ? pts[k].d < lim : pts[k].d <= lim)) return pts[k];
+    }
+    return null;
+  }
+  let last = null;
+  for (let k = pts.length - 1; k >= 0; k--) if (good(pts[k])) { last = pts[k]; break; }
+  function val(s, e) {   // 区间内遇净值断点（null）则不算，避免跨越断点拼接
+    if (!s || !e || s.i >= e.i) return null;
+    for (let j = s.i + 1; j <= e.i; j++) if (nav[j] === null || !isFinite(nav[j])) return null;
+    return e.v / s.v - 1;
+  }
+  const out = [];
+  if (!last) return out;
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const thisYear = now.getFullYear();
+  // 数据中出现过的自然年（该年无记录则不显示）
+  const years = Array.from(new Set(pts.map((p) => new Date(p.d).getUTCFullYear()))).sort((a, b) => a - b);
+  years.forEach((Y) => {
+    const y0 = Date.UTC(Y, 0, 1), y1 = Date.UTC(Y, 11, 31);
+    if (!pts.some((p) => p.d >= y0 && p.d <= y1)) return;
+    const s = lastAtOrBefore(y0, false), e = lastAtOrBefore(y1, false);
+    out.push({
+      label: String(Y), value: val(s, e),
+      tip: Y + " 年：" + (s ? dayToDateStr(s.d) : "无年初基准点") + "（" + (s ? s.v.toFixed(4) : "—") + "）→ "
+        + (e ? dayToDateStr(e.d) : "—") + "（" + (e ? e.v.toFixed(4) : "—") + "）；按 TWR 净值计算",
+    });
+  });
+  // 今年以来：去年末（< 今年 1-1）最后一点 → 最新点
+  const jan1 = Date.UTC(thisYear, 0, 1);
+  const ytdS = lastAtOrBefore(jan1, true);
+  const hasThisYear = pts.some((p) => p.d >= jan1 && p.d <= today);
+  out.push({
+    label: "今年以来", value: hasThisYear ? val(ytdS, last) : null,
+    tip: "今年以来：" + (ytdS ? dayToDateStr(ytdS.d) + "（" + ytdS.v.toFixed(4) + "）" : "无去年末基准点")
+      + " → " + dayToDateStr(last.d) + "（" + last.v.toFixed(4) + "）；按 TWR 净值计算",
+  });
+  // 最近一年：今天−365 天之前的最后一点 → 最新点
+  const cutoff = today - 365 * 86400000;
+  const recS = lastAtOrBefore(cutoff, false);
+  const recentOk = !!(recS && last.d > cutoff);
+  out.push({
+    label: "最近一年", value: recentOk ? val(recS, last) : null,
+    tip: recentOk
+      ? "最近一年：" + dayToDateStr(recS.d) + "（" + recS.v.toFixed(4) + "）→ " + dayToDateStr(last.d)
+        + "（" + last.v.toFixed(4) + "）；起点为今天−365 天之前的最后一点，按 TWR 净值计算"
+      : "最近一年：记录跨度不足一年或无基准点",
+  });
+  return out;
+}
+
+function renderPeriods(rows, nav) {
+  const box = $("period-returns");
+  if (!box) return;
+  box.textContent = "";
+  const items = computePeriodReturns(rows, nav);
+  if (!items.length) return;
+  box.appendChild(el("span", "periods-title", "阶段收益"));
+  items.forEach((it) => {
+    const chip = el("span", "period");
+    chip.title = it.tip;
+    chip.appendChild(el("span", "", it.label));
+    const v = el("span", "period-value", fmtPct(it.value === null ? null : it.value * 100));
+    if (it.value !== null && it.value > 0) v.classList.add("up");
+    if (it.value !== null && it.value < 0) v.classList.add("down");
+    chip.appendChild(v);
+    box.appendChild(chip);
+  });
 }
 
 function computePerf(rows, nav) {
@@ -565,6 +657,7 @@ function render() {
   const rows = sortedRecords();
   const nav = computeNav(rows);
   renderPerf(rows, nav);
+  renderPeriods(rows, nav);
   drawChart(rows, nav);
   renderTable(rows, nav);
 }
