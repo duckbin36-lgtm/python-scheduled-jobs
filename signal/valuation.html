@@ -584,7 +584,7 @@
         '<td class="leg l">' + mark + esc(fmt(r["腿"])) + '</td>'
         + '<td class="nm l">' + esc(fmt(r["品种"])) + '</td>'
         + '<td class="score">' + fmt(sShow)
-          + (preview ? '<span class="lp" title="本地预览（明早 09:20 云端重算）">预览</span>' : '')
+          + (preview ? '<span class="lp" title="本地预览（明早 09:40 云端重算）">预览</span>' : '')
           + '<span class="bar"><i style="width:' + w + '%"></i></span></td>'
         + '<td class="mine" title="' + (mine === null ? "" : posBand(mine) + " 档") + '">'
           + (mine === null ? "—" : "<b>" + esc(mine) + "</b>") + '</td>'
@@ -877,7 +877,7 @@ function siteGate(onReady) {
       div.appendChild(row);
       var sub = document.createElement("div");
       sub.className = "msub";
-      sub.textContent = "没有免费自动源，自己填；得分仍按 60/40 原公式算，填完保存后先给本地预览，明早 09:20 云端重算。";
+      sub.textContent = "没有免费自动源，自己填；得分仍按 60/40 原公式算，填完保存后先给本地预览，明早 09:40 云端重算。";
       div.appendChild(sub);
       box.appendChild(div);
     });
